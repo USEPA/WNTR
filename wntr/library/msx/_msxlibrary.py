@@ -1,6 +1,6 @@
 # coding: utf-8
 """
-The wntr.msx.library module includes a library of multi-species water 
+The wntr.library.msx module includes a library of multi-species water
 models
 
 .. rubric:: Environment Variable
@@ -11,7 +11,7 @@ models
     path to search for multi-species water quality model files, 
     (files with an ".msx", ".yaml", or ".json" file extension).
     Multiple folders should be separated using the "``;``" character.
-    See :class:`~wntr.msx.library.ReactionLibrary` for more details.    
+    See :class:`~wntr.library.msx.MsxLibrary` for more details.
 """
 
 from __future__ import annotations
@@ -155,7 +155,7 @@ class MsxLibrary:
         duplicates : {"error" | "skip" | "replace"}, optional
             by default ``"error"``
 
-            - A value of of ``"error"`` raises an exception and stops execution. 
+            - A value of ``"error"`` raises an exception and stops execution.
             - A value of ``"skip"`` will skip models with the same `name` as a model that already
               exists in the library.
             - A value of ``"replace"`` will replace any existing model with a model that is read 
@@ -205,7 +205,7 @@ class MsxLibrary:
             **Warning**, if two files in the same directory have models with
             the same name, there is no guarantee which will be read in first,
             by default ``"error"``
-            - A value of of ``"error"`` raises an exception and stops execution
+            - A value of ``"error"`` raises an exception and stops execution
             - A value of ``"skip"`` will skip models with the same `name` as a
               model that already exists in the library.
             - A value of ``"replace"`` will replace any existing model with a
