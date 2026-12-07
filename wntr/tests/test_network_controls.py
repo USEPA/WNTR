@@ -639,7 +639,18 @@ class TestControlParsing(unittest.TestCase):
         self.assertEqual(action._target_obj.name, "pipe1")
         self.assertEqual(action._attribute, "status")
         self.assertEqual(action._value, self.wntr.network.LinkStatus.Closed)
-        
+
+    def test_controls_format_link_status_clocktime_24h(self):
+        """Test CONTROLS format: LINK element status AT CLOCKTIME without AM/PM"""
+        line = "LINK pipe1 CLOSED AT CLOCKTIME 14:00"
+        control = _read_control_line(line, self.wn, self.flow_units, "test_control")
+
+        self.assertIsInstance(control._condition, self.wntr.network.controls.TimeOfDayCondition)
+        self.assertEqual(control._condition._threshold, 14 * 3600)
+        action = control._then_actions[0]
+        self.assertEqual(action._target_obj.name, "pipe1")
+        self.assertEqual(action._value, self.wntr.network.LinkStatus.Closed)
+
     def test_controls_format_link_status_conditional(self):
         """Test CONTROLS format: LINK element status IF NODE condition"""
         line = "LINK pipe1 CLOSED IF NODE tank1 BELOW 30"
@@ -800,6 +811,25 @@ class TestControlParsing(unittest.TestCase):
         line = "LINK pipe1 OPEN AT FOO 12"
         with self.assertRaises(RuntimeError):
             _read_control_line(line, self.wn, self.flow_units, "test_control")
+
+    def test_incomplete_at_condition(self):
+        """Test CONTROLS format with a truncated AT condition"""
+        for line in ["LINK pipe1 OPEN AT",
+                     "LINK pipe1 OPEN AT TIME",
+                     "LINK pipe1 OPEN AT CLOCKTIME"]:
+            with self.subTest(line=line):
+                with self.assertRaisesRegex(RuntimeError, "Incomplete AT condition"):
+                    _read_control_line(line, self.wn, self.flow_units, "test_control")
+
+    def test_incomplete_if_condition(self):
+        """Test CONTROLS format with a truncated IF condition"""
+        for line in ["LINK pipe1 OPEN IF",
+                     "LINK pipe1 OPEN IF NODE",
+                     "LINK pipe1 OPEN IF NODE tank1",
+                     "LINK pipe1 OPEN IF NODE tank1 ABOVE"]:
+            with self.subTest(line=line):
+                with self.assertRaisesRegex(RuntimeError, "Incomplete IF condition"):
+                    _read_control_line(line, self.wn, self.flow_units, "test_control")
 
     def test_operator_aliases(self):
         """Test different operator aliases (ABOVE vs >, BELOW vs <)"""

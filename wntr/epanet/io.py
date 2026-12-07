@@ -3289,7 +3289,11 @@ def _read_control_line(line, wn, flow_units, control_name):
         # Handle conditions
         if len(current) > 3 and current[3].upper() == 'AT':
             # Time-based: LINK element status AT TIME/CLOCKTIME value
+            if len(current) < 5:
+                raise RuntimeError(f"Incomplete AT condition in control: {line}")
             if current[4].upper() == 'TIME':
+                if len(current) < 6:
+                    raise RuntimeError(f"Incomplete AT condition in control: {line}")
                 time_value = current[5]
                 if ':' in time_value:
                     run_at_time = int(_str_time_to_sec(time_value))
@@ -3298,6 +3302,8 @@ def _read_control_line(line, wn, flow_units, control_name):
                 return Control._time_control(wn, run_at_time, 'SIM_TIME', False, action_obj, control_name)
             
             elif current[4].upper() == 'CLOCKTIME':
+                if len(current) < 6:
+                    raise RuntimeError(f"Incomplete AT condition in control: {line}")
                 time_value = current[5]
                 if len(current) > 6 and current[6].upper() in ['AM', 'PM']:
                     run_at_time = int(_clock_time_to_sec(time_value, current[6]))
@@ -3305,10 +3311,12 @@ def _read_control_line(line, wn, flow_units, control_name):
                     run_at_time = int(_str_time_to_sec(time_value))
                 return Control._time_control(wn, run_at_time, 'CLOCK_TIME', True, action_obj, control_name)
             else:
-                raise RuntimeError(f"Unknown operator {current[4]} in control: {line}")
+                raise RuntimeError(f"Unknown condition {current[4]} in control: {line}")
         
         elif len(current) > 3 and current[3].upper() == 'IF':
             # Conditional: LINK element status IF NODE node_name ABOVE/BELOW value
+            if len(current) < 8:
+                raise RuntimeError(f"Incomplete IF condition in control: {line}")
             node_name = current[5]
             node = wn.get_node(node_name)
             
