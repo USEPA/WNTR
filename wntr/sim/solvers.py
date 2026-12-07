@@ -40,7 +40,8 @@ class NewtonSolver(object):
     rho: float
         During the line search, rho is used to reduce the stepsize. It should be strictly between 0 and 1.
     bt_maxiter: int
-        The maximum number of line search iterations for each outer iteration
+        The maximum number of line search iterations for each outer iteration.
+        Must be at least 1 when the line search is used.
     bt: bool
         If False, a line search will not be used.
     bt_start_iter: int
@@ -128,6 +129,12 @@ class NewtonSolver(object):
         message: str
         iter_count: int
         """
+        if self.bt and self.bt_maxiter < 1:
+            raise ValueError(
+                "BT_MAXITER must be at least 1 when BACKTRACKING is enabled; "
+                "set BACKTRACKING to False to disable the line search"
+            )
+
         t0 = time.time()
 
         x = model.get_x()
@@ -185,9 +192,9 @@ class NewtonSolver(object):
 
             # Backtracking
             alpha = 1.0
-            if self.bt and self.bt_maxiter > 0 and outer_iter >= self.bt_start_iter:
+            if self.bt and outer_iter >= self.bt_start_iter:
                 use_r_ = True
-                for iter_bt in range(self.bt_maxiter):
+                for _ in range(self.bt_maxiter):
                     x_ = x + alpha * d
                     model.load_var_values_from_x(x_)
                     r_ = model.evaluate_residuals()
@@ -195,10 +202,9 @@ class NewtonSolver(object):
                     if new_norm < (1.0 - 0.0001 * alpha) * r_norm:
                         x = x_
                         break
-                    else:
-                        alpha = alpha * self.rho
-
-                if iter_bt + 1 >= self.bt_maxiter:
+                    alpha = alpha * self.rho
+                else:
+                    # no step in the line search reduced the residual
                     return (
                         SolverStatus.error,
                         "Line search failed at iteration " + str(outer_iter),

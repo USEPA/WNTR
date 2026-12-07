@@ -43,15 +43,15 @@ class TestModel(unittest.TestCase):
 
 
     def test_backtracking_with_zero_maxiter(self):
+        # BT_MAXITER < 1 with the line search on is a configuration error
         m = aml.Model()
         m.x = aml.Var()
         m.p = aml.Param(val=1)
         m.c = aml.Constraint(m.x - m.p)
         m.set_structure()
-        opt = NewtonSolver({'TOL': 1e-8, 'BT_MAXITER': 0})
-        status, msg, num_iter = opt.solve(m)
-        self.assertEqual(status, SolverStatus.converged)
-        self.assertAlmostEqual(m.x.value, 1)
+        opt = NewtonSolver({'BT_MAXITER': 0})
+        with self.assertRaisesRegex(ValueError, "BT_MAXITER"):
+            opt.solve(m)
 
 
 class TestExpression(unittest.TestCase):
