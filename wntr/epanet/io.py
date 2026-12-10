@@ -4,7 +4,6 @@ The wntr.epanet.io module contains methods for reading/writing EPANET input and 
 from __future__ import absolute_import
 
 import datetime
-import difflib
 import io
 import logging
 import os
@@ -103,6 +102,25 @@ def _is_number(s):
         return True
     except ValueError:
         return False
+
+
+def _time_to_sec(value, unit=None):
+    """Convert an EPANET [TIMES] value with an optional unit word (SEC, MIN, HOURS, DAYS) to seconds."""
+    if not _is_number(value):
+        return int(_str_time_to_sec(value))
+    factor = 3600
+    if unit is not None:
+        for prefix, f in (('SEC', 1), ('MIN', 60), ('HOUR', 3600), ('DAY', 86400)):
+            if unit.upper().startswith(prefix):
+                factor = f
+    return int(round(float(value) * factor))
+
+
+def _check_pressure_units(units):
+    # shortcut: kPa is not converted anywhere (inputs or results), so refuse it instead of
+    # returning pressures ~10x too high; thread the unit through to_si/from_si to support it
+    if units is not None and str(units).upper() == 'KPA':
+        raise ENValueError(213, units, 'PRESSURE KPA is not supported by WNTR; use PSI or METERS')
 
 
 def _str_time_to_sec(s):
@@ -447,8 +465,9 @@ class InpFile(object):
             self.flow_units = FlowUnits[units]
         else:
             self.flow_units = FlowUnits.GPM
-        if self.mass_units is None:
-            self.mass_units = MassUnits.mg
+        # always follow the model's quality units; a stale or default mg would write ug/L values 1000x too high
+        self.mass_units = MassUnits.ug if 'ug' in str(wn.options.quality.inpfile_units).lower() else MassUnits.mg
+        _check_pressure_units(wn.options.hydraulic.inpfile_pressure_units)
         with io.open(filename, 'wb') as f:
             self._write_title(f, wn)
             self._write_junctions(f, wn)
@@ -1210,12 +1229,13 @@ class InpFile(object):
                 if not isinstance(control_action.target()[0], Link):
                     continue
                 if isinstance(all_control._condition, (SimTimeCondition, TimeOfDayCondition)):
-                    entry = '{ltype} {link} {setting} AT {compare} {time:g}\n'
+                    entry = '{ltype} {link} {setting} AT {compare} {time}\n'
                     vals = {'ltype': control_action._target_obj.link_type,
                             'link': control_action._target_obj.name,
                             'setting': get_setting(control_action, text),
                             'compare': 'TIME',
-                            'time': all_control._condition._threshold / 3600.0}
+                            # H:MM:SS, since decimal hours lose seconds and the CLOCKTIME reader rejects them
+                            'time': '{}:{:02d}:{:02d}'.format(*_sec_to_string(round(all_control._condition._threshold)))}
                     if vals['setting'] is None:
                         continue
                     if isinstance(all_control._condition, TimeOfDayCondition):
@@ -1624,6 +1644,7 @@ class InpFile(object):
                             edata['key'] = ' '.join(words)
                             raise ENSyntaxError(201, 'unknown option', line_num=lnum, line=line)
                     else:
+                        _check_pressure_units(words[1])
                         opts.hydraulic.inpfile_pressure_units = words[1]
                 elif key == 'PATTERN':
                     opts.hydraulic.pattern = words[1]
@@ -1664,11 +1685,6 @@ class InpFile(object):
                         edata['key'] = words[0] + ' ' + words[1]
                         setattr(opts, words[0].lower() + '_' + words[1].lower(), float(words[2]))
                         logger.warn('%(lnum)-6d %(sec)13s option "%(key)s" is undocumented; adding, but please verify syntax', edata)
-        if isinstance(opts.time.report_timestep, (float, int)):
-            if opts.time.report_timestep < opts.time.hydraulic_timestep:
-                raise ENValueError(202, 'report timestep less than hydraulic timestep')
-            if opts.time.report_timestep % opts.time.hydraulic_timestep != 0:
-                raise ENValueError(202, 'report timestep must be integer multiple of hydraulic timestep')
 
     def _write_options(self, f, wn, version=2.2):
         f.write('[OPTIONS]\n'.encode(sys_default_enc))
@@ -1767,11 +1783,11 @@ class InpFile(object):
             if current == []:
                 continue
             if (current[0].upper() == 'DURATION'):
-                opts.time.duration = int(float(current[1]) * 3600) if _is_number(current[1]) else int(_str_time_to_sec(current[1]))
+                opts.time.duration = _time_to_sec(current[1], current[2] if len(current) > 2 else None)
             elif (current[0].upper() == 'HYDRAULIC'):
-                opts.time.hydraulic_timestep = int(float(current[2]) * 3600) if _is_number(current[2]) else int(_str_time_to_sec(current[2]))
+                opts.time.hydraulic_timestep = _time_to_sec(current[2], current[3] if len(current) > 3 else None)
             elif (current[0].upper() == 'QUALITY'):
-                opts.time.quality_timestep = int(float(current[2]) * 3600) if _is_number(current[2]) else int(_str_time_to_sec(current[2]))
+                opts.time.quality_timestep = _time_to_sec(current[2], current[3] if len(current) > 3 else None)
             elif (current[1].upper() == 'CLOCKTIME'):
                 if len(current) > 3:
                     time_format = current[3].upper()
@@ -1785,7 +1801,7 @@ class InpFile(object):
             else:
                 # Other time options: RULE TIMESTEP, PATTERN TIMESTEP, REPORT TIMESTEP, REPORT START
                 key_string = current[0] + '_' + current[1]
-                setattr(opts.time, key_string.lower(), int(float(current[2]) * 3600) if _is_number(current[2]) else int(_str_time_to_sec(current[2])))
+                setattr(opts.time, key_string.lower(), _time_to_sec(current[2], current[3] if len(current) > 3 else None))
 
     def _write_times(self, f, wn):
         f.write('[TIMES]\n'.encode(sys_default_enc))
@@ -2193,6 +2209,13 @@ class _EpanetRule(object):
     def add_control_condition(self, condition, prefix=' IF'):
         """Add a ControlCondition from an IfThenElseControl"""
         if isinstance(condition, OrCondition):
+            # EPANET reads flat premises as an AND of OR-groups, so an AND under an OR would silently change the logic
+            def has_and(c):
+                return isinstance(c, AndCondition) or (
+                    isinstance(c, OrCondition) and (has_and(c._condition_1) or has_and(c._condition_2)))
+            if has_and(condition):
+                raise ValueError('Rule {} cannot be written to an INP file: EPANET rules cannot express an AND '
+                                 'inside an OR ({})'.format(self.ruleID, condition))
             self.add_control_condition(condition._condition_1, prefix)
             self.add_control_condition(condition._condition_2, '  OR')
         elif isinstance(condition, AndCondition):
@@ -2863,177 +2886,6 @@ class BinFile(object):
         return self.results
 
 
-class NoSectionError(Exception):
-    pass
-
-
-class _InpFileDifferHelper(object):  # pragma: no cover
-    def __init__(self, f):
-        """
-        Parameters
-        ----------
-        f: str
-        """
-        self._f = open(f, 'r')
-        self._num_lines = len(self._f.readlines())
-        self._end = self._f.tell()
-        self._f.seek(0)
-
-    @property
-    def f(self):
-        return self._f
-
-    def iter(self, start=0, stop=None, skip_section_headings=True):
-        if stop is None:
-            stop = self._end
-        f = self.f
-        f.seek(start)
-        while f.tell() != stop:
-            loc = f.tell()
-            line = f.readline()
-            if line.startswith(';'):
-                continue
-            if skip_section_headings:
-                if line.startswith('['):
-                    continue
-            if len(line.split()) == 0:
-                continue
-            line = line.split(';')[0]
-            yield loc, line
-
-    def get_section(self, sec):
-        """
-        Parameters
-        ----------
-        sec: str
-            The section
-
-        Returns
-        -------
-        start: int
-            The starting point in the file for sec
-        end: int
-            The ending point in the file for sec
-			
-        """
-        start = None
-        end = None
-        in_sec = False
-        for loc, line in self.iter(0, None, skip_section_headings=False):
-            line = line.split(';')[0]
-            if sec in line:
-                start = loc
-                in_sec = True
-            elif '[' in line:
-                if in_sec:
-                    end = loc
-                    in_sec = False
-                    break
-        if start is None:
-            raise NoSectionError('Could not find section ' + sec)
-        if end is None:
-            end = self._end
-        return start, end
-
-    def contains_section(self, sec):
-        """
-        Parameters
-        ----------
-        sec: str
-        """
-        try:
-            self.get_section(sec)
-            return True
-        except NoSectionError:
-            return False
-
-
-def _convert_line(line):  # pragma: no cover
-    """
-    Parameters
-    ----------
-    line: str
-
-    Returns
-    -------
-    list
-	
-    """
-    line = line.upper().split()
-    tmp = []
-    for i in line:
-        if '.' in i:
-            try:
-                tmp.append(float(i))
-            except:
-                tmp.append(i)
-        else:
-            try:
-                tmp.append(int(i))
-            except:
-                tmp.append(i)
-    return tmp
-
-
-def _compare_lines(line1, line2, tol=1e-14):  # pragma: no cover
-    """
-    Parameters
-    ----------
-    line1: list of str
-    line2: list of str
-
-    Returns
-    -------
-    bool
-	
-    """
-    if len(line1) != len(line2):
-        return False
-
-    for i, a in enumerate(line1):
-        b = line2[i]
-        if isinstance(a, (int, float)):
-            if a != b:
-                return False
-        elif isinstance(a, int) and isinstance(b, int):
-            if a != b:
-                return False
-        elif isinstance(a, (int, float)) and isinstance(b, (int, float)):
-            if abs(a - b) > tol:
-                return False
-        else:
-            if a != b:
-                return False
-
-    return True
-
-
-def _clean_line(wn, sec, line):  # pragma: no cover
-    """
-    Parameters
-    ----------
-    wn: wntr.network.WaterNetworkModel
-    sec: str
-    line: list of str
-
-    Returns
-    -------
-    new_list: list of str
-	
-    """
-    if sec == '[JUNCTIONS]':
-        if len(line) == 4:
-            other = wn.options.hydraulic.pattern
-            if other is None:
-                other = 1
-            if isinstance(line[3], int) and isinstance(other, int):
-                other = int(other)
-            if line[3] == other:
-                return line[:3]
-
-    return line
-
-
 def _parse_rule_condition(condition_tokens, wn, flow_units):
     """
     Parse IF condition part of a RULES format control.
@@ -3294,7 +3146,7 @@ def _read_control_line(line, wn, flow_units, control_name):
                 if ':' in time_value:
                     run_at_time = int(_str_time_to_sec(time_value))
                 else:
-                    run_at_time = int(float(time_value) * 3600)
+                    run_at_time = int(round(float(time_value) * 3600))
                 return Control._time_control(wn, run_at_time, 'SIM_TIME', False, action_obj, control_name)
             
             elif current[4].upper() == 'CLOCKTIME':
@@ -3332,133 +3184,3 @@ def _read_control_line(line, wn, flow_units, control_name):
                 raise RuntimeError(f"Unknown node type {node.node_type} in control: {line}")
         else:
             raise RuntimeError(f"Unknown control format in control: {line}")
-
-
-def _diff_inp_files(file1, file2=None, float_tol=1e-8, max_diff_lines_per_section=5, 
-                    htmldiff_file='diff.html'):   # pragma: no cover
-    """
-    Parameters
-    ----------
-    file1: str
-    file2: str
-    float_tol: float
-    max_diff_lines_per_section: int
-    htmldiff_file: str
-    
-    Returns
-    -------
-    number of lines that are different
-    """
-    wn = InpFile().read(file1)
-    f1 = _InpFileDifferHelper(file1)
-    if file2 is None:
-        file2 = 'temp.inp'
-        wntr.network.write_inpfile(wn, file2)
-    f2 = _InpFileDifferHelper(file2)
-
-    different_lines_1 = []
-    different_lines_2 = []
-    n = 0
-    
-    for section in _INP_SECTIONS:
-        if not f1.contains_section(section):
-            if f2.contains_section(section):
-                print('\tfile1 does not contain section {0} but file2 does.'.format(section))
-            continue
-        start1, stop1 = f1.get_section(section)
-        start2, stop2 = f2.get_section(section)
-
-        if section == '[PATTERNS]':
-            new_lines_1 = []
-            new_lines_2 = []
-            label = None
-            tmp_line = None
-            tmp_loc = None
-            for loc1, line1 in f1.iter(start1, stop1):
-                tmp_label = line1.split()[0]
-                if tmp_label != label:
-                    if label is not None:
-                        new_lines_1.append((tmp_loc, tmp_line))
-                    tmp_loc = loc1
-                    tmp_line = line1
-                    label = tmp_label
-                else:
-                    tmp_line += " " + " ".join(line1.split()[1:])
-            if tmp_line is not None:
-                new_lines_1.append((tmp_loc, tmp_line))
-            label = None
-            tmp_line = None
-            tmp_loc = None
-            for loc2, line2 in f2.iter(start2, stop2):
-                tmp_label = line2.split()[0]
-                if tmp_label != label:
-                    if label is not None:
-                        new_lines_2.append((tmp_loc, tmp_line))
-                    tmp_loc = loc2
-                    tmp_line = line2
-                    label = tmp_label
-                else:
-                    tmp_line += " " + " ".join(line2.split()[1:])
-            if tmp_line is not None:
-                new_lines_2.append((tmp_loc, tmp_line))
-        else:
-            new_lines_1 = list(f1.iter(start1, stop1))
-            new_lines_2 = list(f2.iter(start2, stop2))
-
-        different_lines_1.append(section)
-        different_lines_2.append(section)
-
-        if len(new_lines_1) != len(new_lines_2):
-            assert len(different_lines_1) == len(different_lines_2)
-            n1 = 0
-            n2 = 0
-            for loc1, line1 in new_lines_1:
-                different_lines_1.append(line1)
-                n1 += 1
-            for loc2, line2 in new_lines_2:
-                different_lines_2.append(line2)
-                n2 += 1
-            if n1 > n2:
-                n = n1 - n2
-                for i in range(n):
-                    different_lines_2.append("")
-            elif n2 > n1:
-                n = n2 - n1
-                for i in range(n):
-                    different_lines_1.append("")
-            else:
-                raise RuntimeError('Unexpected')
-            continue
-        
-        section_line_counter = 0
-        f2_iter = iter(new_lines_2)
-        for loc1, line1 in new_lines_1:
-            orig_line_1 = line1
-            loc2, line2 = next(f2_iter)
-            orig_line_2 = line2
-            line1 = _convert_line(line1)
-            line2 = _convert_line(line2)
-            line1 = _clean_line(wn, section, line1)
-            line2 = _clean_line(wn, section, line2)
-            if not _compare_lines(line1, line2, tol=float_tol):
-                if section_line_counter < max_diff_lines_per_section:
-                    section_line_counter = section_line_counter+1
-                else:
-                    break
-                different_lines_1.append(orig_line_1)
-                different_lines_2.append(orig_line_2)
-    
-    if len(different_lines_1) < 200: # If lines < 200 use difflib
-        differ = difflib.HtmlDiff()
-        html_diff = differ.make_file(different_lines_1, different_lines_2)
-    else: # otherwise, create a simple html file
-        differ_df = pd.DataFrame([different_lines_1, different_lines_2], 
-                           index=[file1, file2]).transpose()
-        html_diff = differ_df.to_html()
-        
-    g = open(htmldiff_file, 'w')
-    g.write(html_diff)
-    g.close()
-    
-    return n
-
