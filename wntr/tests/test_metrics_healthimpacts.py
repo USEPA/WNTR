@@ -137,5 +137,15 @@ class TestHealthImpactsMetric(unittest.TestCase):
         self.assertLess(error, 0.01)  # 1% error
 
 
+class TestContaminantTimestep(unittest.TestCase):
+    def test_index_not_starting_at_zero(self):
+        import pandas as pd
+        index = [86400, 90000, 93600]
+        demand = pd.DataFrame({"J": [1.0, 1.0, 1.0]}, index=index)
+        quality = pd.DataFrame({"J": [2.0, 2.0, 2.0]}, index=index)
+        mc = wntr.metrics.mass_contaminant_consumed(demand, quality)
+        self.assertAlmostEqual(mc.loc[86400, "J"], 3600 * 2.0)
+
+
 if __name__ == "__main__":
     unittest.main()

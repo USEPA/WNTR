@@ -515,5 +515,26 @@ class TestMorph(unittest.TestCase):
         self.assertLess(m50.mean(), 0.15)
 
 
+class TestSkeletonizeKeepsCheckValvesAndClosedPipes(unittest.TestCase):
+    def _model(self, check_valve, status):
+        wn = wntr.network.WaterNetworkModel()
+        wn.add_reservoir("R1", 50)
+        wn.add_reservoir("R2", 40)
+        for j in ("J1", "J2", "J3"):
+            wn.add_junction(j, 0.001)
+        wn.add_pipe("P0", "R1", "J1", diameter=0.5)
+        wn.add_pipe("Pa", "J1", "J2", diameter=0.15, check_valve=check_valve, initial_status=status)
+        wn.add_pipe("Pb", "J2", "J3", diameter=0.2)
+        wn.add_pipe("P3", "J3", "R2", diameter=0.5)
+        return wn
+
+    def test_series_merge_skipped(self):
+        for cv, status in [(True, "OPEN"), (False, "CLOSED")]:
+            skel = wntr.morph.skeletonize(self._model(cv, status), 0.2, branch_trim=False,
+                                          parallel_pipe_merge=False, use_epanet=False)
+            self.assertIn("Pa", skel.pipe_name_list)
+            self.assertIn("J2", skel.junction_name_list)
+
+
 if __name__ == "__main__":
     unittest.main()

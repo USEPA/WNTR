@@ -165,5 +165,14 @@ class TestNetworkGraphs(unittest.TestCase):
         # assert_dict_contains_subset(edge, G.adj)
 
 
+class TestSpectralGapOrder(unittest.TestCase):
+    def test_net1(self):
+        wn = wntr.network.WaterNetworkModel(join(netdir, "Net1.inp"))
+        G = wn.to_graph()
+        eig = np.sort(nx.adjacency_spectrum(G.to_undirected()).real)[::-1]
+        self.assertAlmostEqual(wntr.metrics.spectral_gap(G), eig[0] - eig[1], 9)
+        self.assertAlmostEqual(wntr.metrics.spectral_gap(G), 1.264, 3)
+
+
 if __name__ == "__main__":
     unittest.main()
