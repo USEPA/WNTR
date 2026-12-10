@@ -464,6 +464,7 @@ class Tank(Node):
         if not super(Tank, self)._compare(other):
             return False
         if abs(self.elevation   - other.elevation)<1e-9 and \
+           abs(self.init_level  - other.init_level)<1e-9 and \
            abs(self.min_level   - other.min_level)<1e-9 and \
            abs(self.max_level   - other.max_level)<1e-9 and \
            abs(self.diameter    - other.diameter)<1e-9  and \
@@ -2203,7 +2204,10 @@ class Pattern(object):
         patternstart = int(start_time/time_options.pattern_timestep)
         patternend = int(end_time/patternstep)
         patterndur = int(duration/patternstep)
-        pattern_list = [0.0]*patterndur
+        if patternend <= patternstart:
+            raise ValueError('binary_pattern end_time must be at least one step_size after start_time')
+        # size by the end time too, so a window past `duration` (or duration 0) is not dropped or appended
+        pattern_list = [0.0]*max(patterndur, patternend)
         pattern_list[patternstart:patternend] = [1.0]*(patternend-patternstart)
         return cls(name, multipliers=pattern_list, time_options=None, wrap=wrap)
     
@@ -2248,7 +2252,7 @@ class Pattern(object):
         nmult = len(self._multipliers)
         if nmult == 0:
             return 1.0
-        if nmult == 1:
+        if nmult == 1 and self.wrap:
             return self._multipliers[0]
         if self._time_options is None:
             raise RuntimeError('Pattern->time_options cannot be None at runtime')

@@ -163,7 +163,7 @@ class ENepanet:
         """
         if self._project is not None:
             if self.fileLoaded:
-                self.EN_close(self._project)
+                self.ENclose()
             if self.fileLoaded:
                 raise RuntimeError("File is loaded and cannot be closed")
             if inpfile is None:

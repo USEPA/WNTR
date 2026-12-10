@@ -31,7 +31,7 @@ def mass_contaminant_consumed(demand, quality, detection_limit=0):
     
     maskQ = np.greater(quality, detection_limit)
     maskD = np.greater(demand, 0) # positive demand
-    deltaT = quality.index[1] # this assumes constant timedelta
+    deltaT = quality.index[1] - quality.index[0] # this assumes constant timedelta
     MC = demand*deltaT*quality[maskQ]*maskD # m3/s * s * kg/m3 - > kg
     
     return MC
@@ -59,7 +59,7 @@ def volume_contaminant_consumed(demand, quality, detection_limit=0):
     
     maskQ = np.greater(quality, detection_limit)
     maskD = np.greater(demand, 0) # positive demand
-    deltaT = quality.index[1] # this assumes constant timedelta
+    deltaT = quality.index[1] - quality.index[0] # this assumes constant timedelta
     VC = demand*deltaT*maskQ*maskD # m3/s * s * bool - > m3
     
     return VC

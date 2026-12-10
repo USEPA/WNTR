@@ -739,7 +739,7 @@ class Registry(MutableMapping):
 
     def remove_usage(self, key, *args):
         """remove args from usage[key]"""
-        if not key:
+        if not key or key not in self._usage:
             return
         for arg in args:
             self._usage[key].discard(arg)

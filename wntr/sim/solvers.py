@@ -7,11 +7,6 @@ import logging
 import enum
 import time
 
-warnings.filterwarnings(
-    "error", "Matrix is exactly singular", sp.linalg.MatrixRankWarning
-)
-np.set_printoptions(precision=3, threshold=10000, linewidth=300)
-
 logger = logging.getLogger(__name__)
 
 
@@ -175,7 +170,10 @@ class NewtonSolver(object):
 
             # Call Linear solver
             try:
-                d = -sp.linalg.spsolve(J, r, permc_spec="COLAMD", use_umfpack=False)
+                # scoped here so importing wntr leaves the caller's warning filters alone
+                with warnings.catch_warnings():
+                    warnings.simplefilter("error", sp.linalg.MatrixRankWarning)
+                    d = -sp.linalg.spsolve(J, r, permc_spec="COLAMD", use_umfpack=False)
             except sp.linalg.MatrixRankWarning:
                 return (
                     SolverStatus.error,

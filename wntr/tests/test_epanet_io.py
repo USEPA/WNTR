@@ -729,5 +729,66 @@ class TestNet3InpUnitsResults(unittest.TestCase):
             results = sim.run_sim()
         
             
+_FIX_INP = """[JUNCTIONS]
+ J1 0 1
+[RESERVOIRS]
+ R1 10
+[PIPES]
+ P1 R1 J1 100 12 100 0 Open
+ P2 J1 R1 100 12 100 0 Open
+[OPTIONS]
+ UNITS GPM
+{extra}
+[END]
+"""
+
+
+class TestInpReaderWriterFixes(unittest.TestCase):
+    def _read(self, extra):
+        import wntr
+        with open("fix.inp", "w") as f:
+            f.write(_FIX_INP.format(extra=extra))
+        return wntr.network.WaterNetworkModel("fix.inp")
+
+    def test_times_unit_words(self):
+        wn = self._read("[TIMES]\n DURATION 2 DAYS\n HYDRAULIC TIMESTEP 30 MIN\n"
+                        " REPORT TIMESTEP 1800 SEC\n PATTERN TIMESTEP 1.5\n")
+        t = wn.options.time
+        self.assertEqual((t.duration, t.hydraulic_timestep, t.report_timestep, t.pattern_timestep),
+                         (172800, 1800, 1800, 5400))
+
+    def test_time_controls_round_trip(self):
+        import wntr
+        wn = self._read("[CONTROLS]\n LINK P2 CLOSED AT CLOCKTIME 8:30 AM\n LINK P1 CLOSED AT TIME 1:02:05\n")
+        wntr.network.write_inpfile(wn, "fix_out.inp")
+        wn2 = wntr.network.WaterNetworkModel("fix_out.inp")
+        self.assertEqual(sorted(c._condition._threshold for _, c in wn2.controls()), [3725, 30600])
+
+    def test_ug_per_liter_written_in_ug(self):
+        import wntr
+        wn = self._read(" QUALITY Chlorine ug/L\n[QUALITY]\n J1 5\n")
+        wn2 = wntr.network.from_dict(wn.to_dict())  # a fresh model has no cached INP units
+        wntr.network.write_inpfile(wn2, "fix_out.inp")
+        wn3 = wntr.network.WaterNetworkModel("fix_out.inp")
+        self.assertAlmostEqual(wn3.get_node("J1").initial_quality / wn.get_node("J1").initial_quality, 1, 9)
+
+    def test_kpa_pressure_units_rejected(self):
+        with self.assertRaises(Exception) as cm:
+            self._read(" PRESSURE KPA\n")
+        self.assertIn("KPA", str(cm.exception) + str(cm.exception.__cause__))
+
+    def test_rule_with_and_inside_or_not_written(self):
+        import wntr
+        from wntr.network.controls import AndCondition, ControlAction, OrCondition, Rule, ValueCondition
+        wn = self._read("")
+        j, p = wn.get_node("J1"), wn.get_link("P2")
+        a = ValueCondition(j, "pressure", ">", 1)
+        b = ValueCondition(j, "pressure", "<", 5)
+        c = ValueCondition(j, "pressure", ">", 9)
+        wn.add_control("r", Rule(OrCondition(AndCondition(a, b), c), [ControlAction(p, "status", 0)], name="r"))
+        with self.assertRaises(ValueError):
+            wntr.network.write_inpfile(wn, "fix_out.inp")
+
+
 if __name__ == "__main__":
     unittest.main()

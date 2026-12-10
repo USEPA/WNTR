@@ -341,5 +341,19 @@ def test_pump_power_set_property_invalid_string(power_pump):
         power_pump.power = "invalid_string"
 
 
+class TestBinaryPattern(unittest.TestCase):
+    def test_window_outside_duration(self):
+        wn = wntr.network.WaterNetworkModel()
+        wn.add_pattern("late", elements.Pattern.binary_pattern("late", 30 * 3600, 32 * 3600, 3600, 24 * 3600))
+        wn.add_pattern("nodur", elements.Pattern.binary_pattern("nodur", 7200, 10800, 3600, 0))
+        wn.add_pattern("one", elements.Pattern.binary_pattern("one", 0, 3600, 3600, 3600))
+        late, nodur, one = wn.get_pattern("late"), wn.get_pattern("nodur"), wn.get_pattern("one")
+        self.assertEqual([late.at(h * 3600) for h in (24, 29, 30, 31, 32)], [0, 0, 1, 1, 0])
+        self.assertEqual([nodur.at(h * 3600) for h in (0, 2, 3, 100)], [0, 1, 0, 0])
+        self.assertEqual([one.at(h * 3600) for h in (0, 2)], [1, 0])
+        with self.assertRaises(ValueError):
+            elements.Pattern.binary_pattern("empty", 3600, 3600, 3600, 7200)
+
+
 if __name__ == "__main__":
     unittest.main()
