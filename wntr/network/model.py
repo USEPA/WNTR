@@ -123,6 +123,15 @@ class WaterNetworkModel(AbstractModel):
                 return False
             
         if level > 0:
+            # one-sided loops below would miss elements that exist only in `other`
+            if (set(self.pattern_name_list) != set(other.pattern_name_list)
+                    or set(self.curve_name_list) != set(other.curve_name_list)
+                    or set(self.source_name_list) != set(other.source_name_list)
+                    or set(self.control_name_list) != set(other.control_name_list)):
+                return False
+            for name, junc in self.junctions():
+                if list(junc.demand_timeseries_list) != list(other.get_node(name).demand_timeseries_list):
+                    return False
             for name, pat in self.patterns():
                 if pat != other.get_pattern(name):
                     return False
@@ -1904,11 +1913,10 @@ class NodeRegistry(Registry):
             self._reservoirs.discard(key)
             self._tanks.discard(key)
             if isinstance(node, Junction):
-                for pat_name in node.demand_timeseries_list.pattern_list():
-                    if pat_name:
-                        self._curve_reg.remove_usage(pat_name, (node.name, "Junction"))
+                for ts in node.demand_timeseries_list:
+                    self._pattern_reg.remove_usage(ts.pattern_name, (node.name, "Junction"))
             if isinstance(node, Reservoir) and node.head_pattern_name:
-                self._curve_reg.remove_usage(node.head_pattern_name, (node.name, "Reservoir"))
+                self._pattern_reg.remove_usage(node.head_pattern_name, (node.name, "Reservoir"))
             if isinstance(node, Tank) and node.vol_curve_name:
                 self._curve_reg.remove_usage(node.vol_curve_name, (node.name, "Tank"))
             return node
@@ -2284,7 +2292,8 @@ class LinkRegistry(Registry):
             if isinstance(link, GPValve):
                 self._curve_reg.remove_usage(link.headloss_curve_name, (link.name, "Valve"))
             if isinstance(link, Pump):
-                self._curve_reg.remove_usage(link.speed_pattern_name, (link.name, "Pump"))
+                self._pattern_reg.remove_usage(link.speed_pattern_name, (link.name, "Pump"))
+                self._curve_reg.remove_usage(link.efficiency_curve_name, (link.name, "Pump"))
             if isinstance(link, HeadPump):
                 self._curve_reg.remove_usage(link.pump_curve_name, (link.name, "Pump"))
             for ss in self.__subsets:

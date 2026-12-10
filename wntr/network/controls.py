@@ -320,11 +320,7 @@ class ControlCondition(metaclass=abc.ABCMeta):
                 return 1
             if value == 'ACTIVE':
                 return 2
-            PM = 0
             words = value.split()
-            if len(words) > 1:
-                if words[1] == 'PM':
-                    PM = 86400 / 2
             hms = words[0].split(':')
             v = 0
             if len(hms) > 2:
@@ -333,8 +329,11 @@ class ControlCondition(metaclass=abc.ABCMeta):
                 v += int(hms[1])*60
             if len(hms) > 0:
                 v += int(hms[0])*3600
-            if int(hms[0]) <= 12:
-                v += PM
+            if len(words) > 1 and words[1] in ('AM', 'PM'):
+                if int(hms[0]) == 12:  # 12 AM is midnight, 12 PM is noon
+                    v -= 43200
+                if words[1] == 'PM':
+                    v += 43200
             return v
 
     def _repr_value(self, attr, value):
@@ -416,7 +415,7 @@ class TimeOfDayCondition(ControlCondition):
     """
     def __init__(self, model, relation, threshold, repeat=True, first_day=0):
         self._model = model
-        if isinstance(threshold, str) and not ':' in threshold:
+        if isinstance(threshold, str) and not ':' in threshold and not threshold.strip().upper().endswith(('AM', 'PM')):
             self._threshold = float(threshold) * 3600.
         else:
             self._threshold = self._parse_value(threshold)
@@ -571,7 +570,7 @@ class SimTimeCondition(ControlCondition):
     """
     def __init__(self, model, relation, threshold, repeat=False, first_time=0):
         self._model = model
-        if isinstance(threshold, str) and not ':' in threshold:
+        if isinstance(threshold, str) and not ':' in threshold and not threshold.strip().upper().endswith(('AM', 'PM')):
             self._threshold = float(threshold) * 3600.
         else:
             self._threshold = self._parse_value(threshold)
@@ -1288,7 +1287,7 @@ class _CloseHeadPumpCondition(ControlCondition):
         If True is returned, the pump needs to be closed
         """
         a, b, c = self._pump.get_head_curve_coefficients()
-        if self._pump.speed_timeseries.at(self._wn.sim_time) != 1.0:
+        if self._pump.speed_timeseries.at(self._wn.sim_time + self._wn.options.time.pattern_start) != 1.0:
             raise NotImplementedError('Pump speeds other than 1.0 are not yet supported.')
         Hmax = a
         dh = self._end_node.head - self._start_node.head
@@ -1298,7 +1297,7 @@ class _CloseHeadPumpCondition(ControlCondition):
 
     def __str__(self):
         a, b, c = self._pump.get_head_curve_coefficients()
-        if self._pump.speed_timeseries.at(self._wn.sim_time) != 1.0:
+        if self._pump.speed_timeseries.at(self._wn.sim_time + self._wn.options.time.pattern_start) != 1.0:
             raise NotImplementedError('Pump speeds other than 1.0 are not yet supported.')
         Hmax = a
         s = '{0} head - {1} head > {2:.4f}'.format(self._end_node.name, self._start_node.name, Hmax + self._Htol)
@@ -1332,7 +1331,7 @@ class _OpenHeadPumpCondition(ControlCondition):
         If True is returned, the pump needs to be closed
         """
         a, b, c = self._pump.get_head_curve_coefficients()
-        if self._pump.speed_timeseries.at(self._wn.sim_time) != 1.0:
+        if self._pump.speed_timeseries.at(self._wn.sim_time + self._wn.options.time.pattern_start) != 1.0:
             raise NotImplementedError('Pump speeds other than 1.0 are not yet supported.')
         Hmax = a
         dh = self._end_node.head - self._start_node.head
@@ -1342,7 +1341,7 @@ class _OpenHeadPumpCondition(ControlCondition):
 
     def __str__(self):
         a, b, c = self._pump.get_head_curve_coefficients()
-        if self._pump.speed_timeseries.at(self._wn.sim_time) != 1.0:
+        if self._pump.speed_timeseries.at(self._wn.sim_time + self._wn.options.time.pattern_start) != 1.0:
             raise NotImplementedError('Pump speeds other than 1.0 are not yet supported.')
         Hmax = a
         s = '{0} head - {1} head <= {2:.4f}'.format(self._end_node.name, self._start_node.name, Hmax + self._Htol)

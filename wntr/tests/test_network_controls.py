@@ -918,5 +918,14 @@ class TestClockTimeControlAgainstEpanet(unittest.TestCase):
             )
 
 
+class TestClockTimeParsing(unittest.TestCase):
+    def test_12_hour_clock(self):
+        from wntr.network.controls import TimeOfDayCondition
+        wn = wntr.network.WaterNetworkModel()
+        for text, sec in [("12:00 AM", 0), ("12:30 PM", 45000), ("1:00 PM", 46800),
+                          ("8 PM", 72000), ("11:59 PM", 86340)]:
+            self.assertEqual(TimeOfDayCondition(wn, ">=", text)._threshold, sec, text)
+
+
 if __name__ == "__main__":
     unittest.main()

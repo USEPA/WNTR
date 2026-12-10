@@ -1158,5 +1158,35 @@ class TestNetworkIO_GIS(unittest.TestCase):
             assert 'node_type' not in data_columns
             assert 'link_type' not in data_columns
             
+class TestRegistryAndCompareFixes(unittest.TestCase):
+    def test_remove_pump_with_speed_pattern(self):
+        wn = wntr.network.WaterNetworkModel()
+        wn.add_pattern("p", [1, 2])
+        wn.add_curve("c", "HEAD", [(0.01, 10)])
+        wn.add_reservoir("r", 10)
+        wn.add_junction("j", 0.001, demand_pattern="p")
+        wn.add_pump("pu", "r", "j", "HEAD", "c", pattern="p")
+        wn.remove_link("pu")
+        self.assertEqual(wn.pump_name_list, [])
+        self.assertEqual(list(wn.pumps()), [])
+        wn.remove_curve("c")
+        wn.remove_node("j")
+        wn.remove_pattern("p")  # nothing uses it any more
+
+    def test_compare_sees_init_level_demands_and_controls(self):
+        inp_file = join(ex_datadir, "Net1.inp")
+        wn = wntr.network.WaterNetworkModel(inp_file)
+        wn2 = wntr.network.WaterNetworkModel(inp_file)
+        self.assertTrue(wn._compare(wn2))
+        wn2.get_node("2").init_level += 1
+        self.assertFalse(wn._compare(wn2))
+        wn2 = wntr.network.WaterNetworkModel(inp_file)
+        wn2.get_node("10").demand_timeseries_list[0].base_value = 99
+        self.assertFalse(wn._compare(wn2))
+        wn2 = wntr.network.WaterNetworkModel(inp_file)
+        wn2.add_pattern("extra", [1])
+        self.assertFalse(wn._compare(wn2))
+
+
 if __name__ == "__main__":
     unittest.main()
