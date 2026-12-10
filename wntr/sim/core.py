@@ -967,6 +967,11 @@ class WNTRSimulator(WaterNetworkSimulator):
         return valve_controls
 
     def _register_controls_with_observers(self):
+        # drop trackers left on the model's controls by earlier runs; each holds a copy of the network graph
+        for _, control in self._wn.controls():
+            for action in control.actions():
+                for o in [o for o in action._observers if isinstance(o, (ControlChangeTracker, _ValveSourceChecker))]:
+                    action.unsubscribe(o)
         for mgr in [self._presolve_controls, self._postsolve_controls, self._rules, self._feasibility_controls]:
             for control in mgr._controls:
                 self._valve_source_checker.register_control(control)
@@ -1245,11 +1250,12 @@ class WNTRSimulator(WaterNetworkSimulator):
         trial = -1
         max_trials = self._wn.options.hydraulic.trials
         resolve = False
-        self._rule_iter = 0  # this is used to determine the rule timestep
 
         if first_step:
             wntr.sim.hydraulics.update_network_previous_values(self._wn)
             self._wn._prev_sim_time = -1
+        # next rule check after the last accepted time (0 on a first step), so a restart does not rewind the clock
+        self._rule_iter = int(self._wn._prev_sim_time // self._wn.options.time.rule_timestep) + 1
 
         logger.debug('starting simulation')
 
@@ -1551,19 +1557,19 @@ def _solver_helper(model, solver, solver_options):
     elif solver is scipy.optimize.fsolve:
         x, infodict, ier, mesg = solver(model.evaluate_residuals, model.get_x(), **solver_options)
         if ier != 1:
-            sol = SolverStatus.error, mesg, None
+            sol = SolverStatus.error, mesg, 0
         else:
             model.load_var_values_from_x(x)
-            sol = SolverStatus.converged, mesg, None
+            sol = SolverStatus.converged, mesg, 0
     elif solver in {scipy.optimize.newton_krylov, scipy.optimize.anderson, scipy.optimize.broyden1,
                             scipy.optimize.broyden2, scipy.optimize.excitingmixing, scipy.optimize.linearmixing,
                             scipy.optimize.diagbroyden}:
         try:
             x = solver(model.evaluate_residuals, model.get_x(), **solver_options)
             model.load_var_values_from_x(x)
-            sol = SolverStatus.converged, '', None
-        except:
-            sol = SolverStatus.error, '', None
+            sol = SolverStatus.converged, '', 0
+        except scipy.optimize.NoConvergence:
+            sol = SolverStatus.error, '', 0
     else:
         raise ValueError('Solver not recognized.')
     return sol

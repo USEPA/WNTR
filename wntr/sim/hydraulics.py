@@ -378,7 +378,7 @@ def store_results_in_network(wn, m):
                        node._leak_demand)
 
     for name, node in wn.reservoirs():
-        node._head = node.head_timeseries.at(wn.sim_time)
+        node._head = node.head_timeseries.at(wn.sim_time + wn.options.time.pattern_start)
         node._leak_demand = 0
         node._demand = (sum(wn.get_link(link_name).flow for link_name in wn.get_links_for_node(name, 'INLET')) -
                        sum(wn.get_link(link_name).flow for link_name in wn.get_links_for_node(name, 'OUTLET')))
