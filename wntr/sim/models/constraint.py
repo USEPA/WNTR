@@ -618,7 +618,7 @@ class leak_constraint(Definition):
     @classmethod
     def build(cls, m, wn, updater, index_over=None):
         """
-        Adds a leak constraint to the model for the specified junctions.
+        Adds a leak constraint to the model for the specified junctions and tanks.
 
         Parameters
         ----------
@@ -642,9 +642,14 @@ class leak_constraint(Definition):
 
             if node.leak_status and not node._is_isolated:
                 leak_rate = m.leak_rate[node_name]
-                h = m.head[node_name]
-
-                elev = m.elevation[node_name]
+                if isinstance(node, wntr.network.Junction):
+                    h = m.head[node_name]
+                    elev = m.elevation[node_name]
+                else:
+                    # A tank's head is fixed within a time step, so it is
+                    # a parameter (source_head) rather than a variable
+                    h = m.source_head[node_name]
+                    elev = node.elevation
                 delta = m.leak_delta
                 slope = m.leak_slope
                 a = m.leak_poly_coeffs_a[node_name]
