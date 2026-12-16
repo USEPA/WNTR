@@ -1904,11 +1904,10 @@ class NodeRegistry(Registry):
             self._reservoirs.discard(key)
             self._tanks.discard(key)
             if isinstance(node, Junction):
-                for pat_name in node.demand_timeseries_list.pattern_list():
-                    if pat_name:
-                        self._curve_reg.remove_usage(pat_name, (node.name, "Junction"))
+                for pat_name in node.demand_timeseries_list._pattern_names():
+                    self._pattern_reg.remove_usage(pat_name, (node.name, "Junction"))
             if isinstance(node, Reservoir) and node.head_pattern_name:
-                self._curve_reg.remove_usage(node.head_pattern_name, (node.name, "Reservoir"))
+                self._pattern_reg.remove_usage(node.head_pattern_name, (node.name, "Reservoir"))
             if isinstance(node, Tank) and node.vol_curve_name:
                 self._curve_reg.remove_usage(node.vol_curve_name, (node.name, "Tank"))
             return node
@@ -2284,7 +2283,7 @@ class LinkRegistry(Registry):
             if isinstance(link, GPValve):
                 self._curve_reg.remove_usage(link.headloss_curve_name, (link.name, "Valve"))
             if isinstance(link, Pump):
-                self._curve_reg.remove_usage(link.speed_pattern_name, (link.name, "Pump"))
+                self._pattern_reg.remove_usage(link.speed_pattern_name, (link.name, "Pump"))
             if isinstance(link, HeadPump):
                 self._curve_reg.remove_usage(link.pump_curve_name, (link.name, "Pump"))
             for ss in self.__subsets:

@@ -95,7 +95,7 @@ class Junction(Node):
 
     def __init__(self, name, wn):
         super(Junction, self).__init__(wn, name)
-        self._demand_timeseries_list = Demands(self._pattern_reg)
+        self._demand_timeseries_list = Demands(self._pattern_reg, owner=name)
         self._elevation = 0.0
         self._required_pressure = None
         self._minimum_pressure = None
@@ -136,7 +136,12 @@ class Junction(Node):
         return self._demand_timeseries_list
     @demand_timeseries_list.setter
     def demand_timeseries_list(self, value):
-        self._demand_timeseries_list = value
+        new = Demands(self._pattern_reg, *value)
+        # release the patterns used by the old list, then register the new ones
+        self._demand_timeseries_list.clear()
+        new._owner = self._name
+        new._update_usage(set())
+        self._demand_timeseries_list = new
 
     @property
     def required_pressure(self):
@@ -204,8 +209,6 @@ class Junction(Node):
             A category name for this demand
         
         """
-        if pattern_name is not None:
-            self._pattern_reg.add_usage(pattern_name, (self.name, 'Junction'))
         self.demand_timeseries_list.append((base, pattern_name, category))
 
     @property
@@ -338,7 +341,6 @@ class Junction(Node):
                                           end_time=fire_end,
                                           duration=wn.options.time.duration)
         wn.add_pattern(pattern_name, fire_flow_pattern)
-        self._pattern_reg.add_usage(pattern_name, (self.name, 'Junction'))
         self.demand_timeseries_list.append((fire_flow_demand, fire_flow_pattern, 'Fire_Flow'))
 
     def remove_fire_fighting_demand(self, wn):
@@ -351,7 +353,6 @@ class Junction(Node):
         """
         if 'Fire_Flow' in self.demand_timeseries_list.category_list():
             pattern_name = self.demand_timeseries_list.pattern_list('Fire_Flow')[0].name
-            self._pattern_reg.remove_usage(pattern_name, (self.name, 'Junction'))
             self.demand_timeseries_list.remove_category('Fire_Flow')
             wn.remove_pattern(pattern_name)
 
@@ -2412,13 +2413,49 @@ class Demands(MutableSequence):
     
     The demand list does not have any attributes, but can be created by passing 
     in demand objects or demand tuples as ``(base_demand, pattern, category_name)``
+
+    When the list belongs to a junction (``owner`` is the junction name), the
+    pattern registry is kept up to date as demands are added or removed, so
+    that a pattern no longer used by any demand can be removed from the model.
     """
     
-    def __init__(self, patterns, *args):
+    def __init__(self, patterns, *args, owner=None):
         self._list = []
         self._pattern_reg = patterns
+        self._owner = owner
         for object in args:
             self.append(object)
+
+    @staticmethod
+    def _usage_name(ts):
+        """Name of the explicitly assigned pattern of a demand, or None.
+        
+        The default pattern is not tracked as a usage because it follows the
+        model's default pattern option rather than a specific pattern."""
+        from wntr.network.model import PatternRegistry  # avoid circular import
+        pattern = ts._pattern
+        if pattern is None or isinstance(pattern, PatternRegistry.DefaultPattern):
+            return None
+        return str(pattern) or None
+
+    def _pattern_names(self):
+        names = set()
+        for ts in self._list:
+            name = self._usage_name(ts)
+            if name is not None:
+                names.add(name)
+        return names
+
+    def _update_usage(self, before):
+        """Synchronize the pattern registry usage with the current demands"""
+        if self._owner is None or self._pattern_reg is None:
+            return
+        after = self._pattern_names()
+        usage = (self._owner, 'Junction')
+        for name in before - after:
+            self._pattern_reg.remove_usage(name, usage)
+        for name in after - before:
+            self._pattern_reg.add_usage(name, usage)
 
     def __getitem__(self, index):
         """Get the demand at index <==> y = S[index]"""
@@ -2426,11 +2463,19 @@ class Demands(MutableSequence):
     
     def __setitem__(self, index, obj):
         """Set demand and index <==> S[index] = object"""
-        return self._list.__setitem__(index, self.to_ts(obj))
+        before = self._pattern_names()
+        if isinstance(index, slice):
+            obj = [self.to_ts(o) for o in obj]
+        else:
+            obj = self.to_ts(obj)
+        self._list.__setitem__(index, obj)
+        self._update_usage(before)
     
     def __delitem__(self, index):
         """Remove demand at index <==> del S[index]"""
-        return self._list.__delitem__(index)
+        before = self._pattern_names()
+        self._list.__delitem__(index)
+        self._update_usage(before)
 
     def __len__(self):
         """Number of demands in list <==> len(S)"""
@@ -2459,20 +2504,28 @@ class Demands(MutableSequence):
     
     def insert(self, index, obj):
         """S.insert(index, object) - insert object before index"""
+        before = self._pattern_names()
         self._list.insert(index, self.to_ts(obj))
+        self._update_usage(before)
     
     def append(self, obj):
         """S.append(object) - append object to the end"""
+        before = self._pattern_names()
         self._list.append(self.to_ts(obj))
+        self._update_usage(before)
     
     def extend(self, iterable):
         """S.extend(iterable) - extend list by appending elements from the iterable"""
+        before = self._pattern_names()
         for obj in iterable:
             self._list.append(self.to_ts(obj))
+        self._update_usage(before)
 
     def clear(self):
         """S.clear() - remove all entries"""
+        before = self._pattern_names()
         self._list = []
+        self._update_usage(before)
 
     def at(self, time, category=None, multiplier=1):
         """Return the total demand at a given time."""

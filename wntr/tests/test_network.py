@@ -574,6 +574,93 @@ epanet_unit_id = {
 }
 
 
+class TestPatternUsage(unittest.TestCase):
+    """Pattern usage is kept in sync with junction demands, so unused
+    patterns can be removed (GitHub issue: remove_pattern raised
+    RuntimeError after demands were cleared or the junction removed)."""
+
+    def setUp(self):
+        self.wn = wntr.network.WaterNetworkModel()
+        self.wn.add_pattern("old", [1.0, 0.5])
+        self.wn.add_pattern("new", [0.5, 1.0])
+        self.wn.add_junction("J1", base_demand=0.01, demand_pattern="old")
+
+    def users(self, name):
+        return set(self.wn._pattern_reg.get_usage(name) or [])
+
+    def test_remove_pattern_in_use_raises(self):
+        self.assertEqual(self.users("old"), {("J1", "Junction")})
+        self.assertRaises(RuntimeError, self.wn.remove_pattern, "old")
+
+    def test_clear_demands(self):
+        self.wn.get_node("J1").demand_timeseries_list.clear()
+        self.wn.remove_pattern("old")
+        self.assertNotIn("old", self.wn.pattern_name_list)
+
+    def test_remove_junction(self):
+        self.wn.remove_node("J1")
+        self.wn.remove_pattern("old")
+        self.assertNotIn("old", self.wn.pattern_name_list)
+
+    def test_list_operations(self):
+        dl = self.wn.get_node("J1").demand_timeseries_list
+        dl.append((0.02, "new"))
+        self.assertEqual(self.users("new"), {("J1", "Junction")})
+        dl.append((0.03, "old"))
+        del dl[0]  # "old" is still used by the remaining entry
+        self.assertRaises(RuntimeError, self.wn.remove_pattern, "old")
+        dl.pop()
+        self.wn.remove_pattern("old")
+        dl[0] = (0.02, None)
+        self.wn.remove_pattern("new")
+        self.assertEqual(self.wn.pattern_name_list, [])
+
+    def test_replace_demand_list(self):
+        junction = self.wn.get_node("J1")
+        junction.demand_timeseries_list = [(0.02, "new", "c1")]
+        self.wn.remove_pattern("old")
+        self.assertEqual(self.users("new"), {("J1", "Junction")})
+        self.assertRaises(RuntimeError, self.wn.remove_pattern, "new")
+        self.assertEqual(junction.demand_timeseries_list[0].category, "c1")
+
+    def test_remove_category(self):
+        junction = self.wn.get_node("J1")
+        junction.add_demand(0.02, "new", "extra")
+        junction.demand_timeseries_list.remove_category("extra")
+        self.wn.remove_pattern("new")
+        self.assertRaises(RuntimeError, self.wn.remove_pattern, "old")
+
+    def test_add_demand_with_pattern_object(self):
+        junction = self.wn.get_node("J1")
+        junction.add_demand(0.02, self.wn.get_pattern("new"))
+        self.assertEqual(self.users("new"), {("J1", "Junction")})
+        junction.demand_timeseries_list.clear()
+        self.wn.remove_pattern("new")
+
+    def test_remove_reservoir_and_pump(self):
+        wn = self.wn
+        wn.add_pattern("head", [1.0])
+        wn.add_pattern("speed", [1.0])
+        wn.add_reservoir("R1", base_head=10, head_pattern="head")
+        wn.add_pump("P1", "R1", "J1", "POWER", 1.0, speed=1.0, pattern="speed")
+        wn.remove_link("P1")
+        wn.remove_pattern("speed")
+        wn.remove_node("R1")
+        wn.remove_pattern("head")
+
+    def test_inp_file(self):
+        inp_file = join(ex_datadir, "Net3.inp")
+        wn = wntr.network.WaterNetworkModel(inp_file)
+        for name in list(wn.junction_name_list):
+            wn.get_node(name).demand_timeseries_list.clear()
+        for name in list(wn.pattern_name_list):
+            if wn._pattern_reg.get_usage(name) is None:
+                wn.remove_pattern(name)
+        # only patterns used by non-junction elements remain
+        for name in wn.pattern_name_list:
+            self.assertFalse(any(t == "Junction" for _, t in wn._pattern_reg.get_usage(name)))
+
+
 class TestCase(unittest.TestCase):
     def test_Net1(self):
         inp_file = join(ex_datadir, "Net1.inp")
