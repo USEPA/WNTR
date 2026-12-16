@@ -540,17 +540,10 @@ class InpFile(object):
         for junction_name in nnames:
             junction = wn.nodes[junction_name]
             if junction.demand_timeseries_list:
-                base_demands = junction.demand_timeseries_list.base_demand_list()
-                demand_patterns = junction.demand_timeseries_list.pattern_list()
-                if base_demands:
-                    base_demand = base_demands[0]
-                else:
-                    base_demand = 0.0
-                if demand_patterns:
-                    if demand_patterns[0] == wn.options.hydraulic.pattern:
-                        demand_pattern = None
-                    else:
-                        demand_pattern = demand_patterns[0]
+                first_demand = junction.demand_timeseries_list[0]
+                base_demand = first_demand.base_value
+                if first_demand.pattern_name in wn.pattern_name_list:
+                    demand_pattern = first_demand.pattern_name
                 else:
                     demand_pattern = None
             else:
@@ -1303,7 +1296,9 @@ class InpFile(object):
         # nodes.sort()
         for node in nodes:
             demands = wn.get_node(node).demand_timeseries_list
-            if len(demands) > 1:
+            # [JUNCTIONS] has no category field, so a single demand is also
+            # written here when it has a category
+            if len(demands) > 1 or (len(demands) == 1 and demands[0].category is not None):
                 for ct, demand in enumerate(demands):
                     cat = str(demand.category)
                     #if cat == 'EN2 base':
