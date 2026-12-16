@@ -62,5 +62,15 @@ class TestPopulationMetrics(unittest.TestCase):
         assert_frame_equal(pop_impacted, expected, check_dtype=False)
 
 
+class TestAverageExpectedDemandCycle(unittest.TestCase):
+    def test_48_hour_pattern(self):
+        wn = wntr.network.WaterNetworkModel()
+        wn.add_pattern("p", [1] * 24 + [3] * 24)
+        wn.add_reservoir("r", 10)
+        wn.add_junction("j", 0.01, demand_pattern="p")
+        wn.add_pipe("P", "r", "j")
+        self.assertAlmostEqual(wntr.metrics.average_expected_demand(wn)["j"], 0.02)
+
+
 if __name__ == "__main__":
     unittest.main()

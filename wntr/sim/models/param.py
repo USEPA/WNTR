@@ -26,12 +26,12 @@ def source_head_param(m, wn):
         for node_name, node in wn.tanks():
             m.source_head[node_name] = aml.Param(node.head)
         for node_name, node in wn.reservoirs():
-            m.source_head[node_name] = aml.Param(node.head_timeseries.at(wn.sim_time))
+            m.source_head[node_name] = aml.Param(node.head_timeseries.at(wn.sim_time + wn.options.time.pattern_start))
     else:
         for node_name, node in wn.tanks():
             m.source_head[node_name].value = node.head
         for node_name, node in wn.reservoirs():
-            m.source_head[node_name].value = node.head_timeseries.at(wn.sim_time)
+            m.source_head[node_name].value = node.head_timeseries.at(wn.sim_time + wn.options.time.pattern_start)
 
 
 def expected_demand_param(m, wn):

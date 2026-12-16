@@ -91,8 +91,9 @@ def spectral_gap(G):
     
     """
     uG = G.to_undirected() # uses an undirected graph
-    eig = nx.adjacency_spectrum(uG)
-    spectral_gap = abs(eig[0] - eig[1])
+    # adjacency_spectrum returns eigenvalues unordered; the gap is between the two largest
+    eig = np.sort(nx.adjacency_spectrum(uG).real)[::-1]
+    spectral_gap = eig[0] - eig[1]
 
     return spectral_gap.real
 

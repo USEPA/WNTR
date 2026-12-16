@@ -7,11 +7,14 @@ import copy
 import itertools
 import networkx as nx
     
-from wntr.network.elements import Pipe, Junction
-from wntr.sim.core import WNTRSimulator
-from wntr.sim import EpanetSimulator
+from wntr.network.elements import Pipe, Junction, LinkStatus
 
 logger = logging.getLogger(__name__)
+
+
+def _can_merge(pipe):
+    # a merged pipe keeps neither a check valve nor a closed status, so merging those would change hydraulics
+    return isinstance(pipe, Pipe) and not pipe.check_valve and pipe.initial_status == LinkStatus.Open
 
 def skeletonize(wn, pipe_diameter_threshold, branch_trim=True, series_pipe_merge=True, 
                 parallel_pipe_merge=True, max_cycles=None, use_epanet=True,
@@ -42,8 +45,8 @@ def skeletonize(wn, pipe_diameter_threshold, branch_trim=True, series_pipe_merge
         pipe merging for all candidate pipes. If max_cycles is set to None, 
         skeletonization will run until the network can no longer be reduced.
     use_epanet: bool, optional
-        If True, use the EpanetSimulator to compute headloss in pipes.  
-        If False, use the WNTRSimulator to compute headloss in pipes.
+        Ignored. Skeletonization no longer runs a hydraulic simulation; the argument is kept
+        so existing calls keep working.
     pipes_to_exclude: list, optional
         List of pipe names to exclude from skeletonization
     junctions_to_exclude: list, optional
@@ -70,7 +73,7 @@ def skeletonize(wn, pipe_diameter_threshold, branch_trim=True, series_pipe_merge
     if len(junctions_to_exclude) > 0:
         assert len(set(junctions_to_exclude) - set(wn.junction_name_list)) == 0
     
-    skel = _Skeletonize(wn, use_epanet, return_copy, pipes_to_exclude, junctions_to_exclude)
+    skel = _Skeletonize(wn, return_copy, pipes_to_exclude, junctions_to_exclude)
     
     skel.run(pipe_diameter_threshold, branch_trim, series_pipe_merge, 
              parallel_pipe_merge, max_cycles)
@@ -83,7 +86,7 @@ def skeletonize(wn, pipe_diameter_threshold, branch_trim=True, series_pipe_merge
 		
 class _Skeletonize(object):
     
-    def __init__(self, wn, use_epanet, return_copy, pipes_to_exclude, junctions_to_exclude):
+    def __init__(self, wn, return_copy, pipes_to_exclude, junctions_to_exclude):
         
         if return_copy:
             # Get a copy of the WaterNetworkModel
@@ -117,22 +120,6 @@ class _Skeletonize(object):
         self.pipe_to_exclude = list(set(pipe_with_controls))
         self.pipe_to_exclude.extend(pipes_to_exclude)
         
-        # Calculate pipe headloss using a single period EPANET simulation
-        duration = self.wn.options.time.duration
-        if use_epanet:
-            sim = EpanetSimulator(self.wn)
-        else:
-            sim = WNTRSimulator(self.wn)
-        self.wn.options.time.duration = 0
-        results = sim.run_sim()
-        head = results.node['head']
-        headloss = {}
-        for link_name, link in self.wn.links():
-            headloss[link_name] = float(abs(head.loc[0,link.start_node_name] - 
-                                            head.loc[0,link.end_node_name]))
-        self.headloss = headloss
-        self.wn.options.time.duration = duration
-    
         self.num_branch_trim = 0
         self.num_series_merge = 0
         self.num_parallel_merge = 0
@@ -253,7 +240,8 @@ class _Skeletonize(object):
                 ((pipe0.diameter <= pipe_threshold) and \
                 (pipe1.diameter <= pipe_threshold)) and \
                 pipe_name0 not in self.pipe_to_exclude and \
-                pipe_name1 not in self.pipe_to_exclude):
+                pipe_name1 not in self.pipe_to_exclude and \
+                _can_merge(pipe0) and _can_merge(pipe1)):
                 continue
             # Find closest neighbor junction
             if (isinstance(neigh_junc0, Junction)) and \
@@ -336,7 +324,8 @@ class _Skeletonize(object):
                         ((pipe0.diameter <= pipe_threshold) and \
                         (pipe1.diameter <= pipe_threshold)) and \
                         pipe_name0 not in self.pipe_to_exclude and \
-                        pipe_name1 not in self.pipe_to_exclude):
+                        pipe_name1 not in self.pipe_to_exclude and \
+                        _can_merge(pipe0) and _can_merge(pipe1)):
                         continue
                     
                     logger.info('Parallel pipe merge: '+ str(junc_name) + str((pipe_name0, pipe_name1)))

@@ -5,6 +5,9 @@ from wntr.sim.core import WaterNetworkSimulator
 from wntr.network.io import write_inpfile
 import wntr.epanet
 import logging
+import os
+import shutil
+import tempfile
 
 logger = logging.getLogger(__name__)
 
@@ -63,7 +66,7 @@ class EpanetSimulator(WaterNetworkSimulator):
         if self.reader is None:
             self.reader = wntr.epanet.io.BinFile(result_types=result_types)
 
-    def run_sim(self, file_prefix='temp', save_hyd=False, use_hyd=False, hydfile=None, 
+    def run_sim(self, file_prefix=None, save_hyd=False, use_hyd=False, hydfile=None, 
                 version=2.2, convergence_error=False):
 
         """
@@ -83,7 +86,9 @@ class EpanetSimulator(WaterNetworkSimulator):
         Parameters
         ----------
         file_prefix : str
-            Default prefix is "temp". All files (.inp, .bin/.out, .hyd, .rpt) use this prefix
+            Prefix for the files EPANET uses (.inp, .bin/.out, .hyd, .rpt); these files are kept.
+            By default (None), they are written to a private temporary folder that is deleted after
+            the run, so simulations running in parallel in one directory do not collide.
         use_hyd : bool
             Will load hydraulics from ``file_prefix + '.hyd'`` or from file specified in `hydfile_name`
         save_hyd : bool
@@ -101,6 +106,19 @@ class EpanetSimulator(WaterNetworkSimulator):
         """
         if isinstance(version, str):
             version = float(version)
+        tmpdir = None
+        if file_prefix is None:
+            tmpdir = tempfile.mkdtemp(prefix='wntr_')
+            if hydfile is None and (save_hyd or use_hyd):
+                hydfile = 'temp.hyd'  # keeps the documented save_hyd/use_hyd round trip working between runs
+            file_prefix = os.path.join(tmpdir, 'temp')
+        try:
+            return self._run_sim(file_prefix, save_hyd, use_hyd, hydfile, version, convergence_error)
+        finally:
+            if tmpdir is not None:
+                shutil.rmtree(tmpdir, ignore_errors=True)
+
+    def _run_sim(self, file_prefix, save_hyd, use_hyd, hydfile, version, convergence_error):
         inpfile = file_prefix + '.inp'
         write_inpfile(self._wn, inpfile, units=self._wn.options.hydraulic.inpfile_units, version=version)
         enData = wntr.epanet.toolkit.ENepanet(version=version)
@@ -112,19 +130,26 @@ class EpanetSimulator(WaterNetworkSimulator):
         if hydfile is None:
             hydfile = file_prefix + '.hyd'
         enData.ENopen(inpfile, rptfile, outfile)
-        if use_hyd:
-            enData.ENusehydfile(hydfile)
-            logger.debug('Loaded hydraulics')
-        else:
-            enData.ENsolveH()
-            logger.debug('Solved hydraulics')
-        if save_hyd:
-            enData.ENsavehydfile(hydfile)
-            logger.debug('Saved hydraulics')
-        enData.ENsolveQ()
-        logger.debug('Solved quality')
-        enData.ENreport()
-        logger.debug('Ran quality')
+        try:
+            if use_hyd:
+                enData.ENusehydfile(hydfile)
+                logger.debug('Loaded hydraulics')
+            else:
+                enData.ENsolveH()
+                logger.debug('Solved hydraulics')
+            if save_hyd:
+                enData.ENsavehydfile(hydfile)
+                logger.debug('Saved hydraulics')
+            enData.ENsolveQ()
+            logger.debug('Solved quality')
+            enData.ENreport()
+            logger.debug('Ran quality')
+        except BaseException:
+            try:
+                enData.ENclose()  # free the EPANET project and file handles, but report the original error
+            except Exception:
+                pass
+            raise
         enData.ENclose()
         logger.debug('Completed run')
         #os.sys.stderr.write('Finished Closing\n')

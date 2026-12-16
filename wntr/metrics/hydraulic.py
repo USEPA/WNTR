@@ -7,7 +7,6 @@ import pandas as pd
 import networkx as nx
 import math
 from collections import Counter
-from functools import reduce
     
 import logging
 
@@ -83,7 +82,7 @@ def average_expected_demand(wn, category=None):
     L = [24*3600] # start with a 24 hour pattern
     for name, pattern in wn.patterns():
         L.append(len(pattern.multipliers)*wn.options.time.pattern_timestep)
-    lcm = int(_lcml(L))
+    lcm = math.lcm(*(int(x) for x in L))
     
     start_time = wn.options.time.pattern_start
     end_time = start_time+lcm
@@ -93,22 +92,6 @@ def average_expected_demand(wn, category=None):
     ave_exp_demand = exp_demand.mean(axis=0)
 
     return ave_exp_demand
-
-def _gcd(x,y):
-  while y:
-    if y<0:
-      x,y=-x,-y
-    x,y=y,x % y
-    return x
-
-def _gcdl(*list):
-  return reduce(_gcd, *list)
-
-def _lcm(x,y):
-  return x*y / _gcd(x,y)
-
-def _lcml(*list):
-  return reduce(_lcm, *list)
 
 def water_service_availability(expected_demand, demand):
     r"""
