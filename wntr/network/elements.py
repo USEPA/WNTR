@@ -204,8 +204,6 @@ class Junction(Node):
             A category name for this demand
         
         """
-        if pattern_name is not None:
-            self._pattern_reg.add_usage(pattern_name, (self.name, 'Junction'))
         self.demand_timeseries_list.append((base, pattern_name, category))
 
     @property
@@ -338,7 +336,6 @@ class Junction(Node):
                                           end_time=fire_end,
                                           duration=wn.options.time.duration)
         wn.add_pattern(pattern_name, fire_flow_pattern)
-        self._pattern_reg.add_usage(pattern_name, (self.name, 'Junction'))
         self.demand_timeseries_list.append((fire_flow_demand, fire_flow_pattern, 'Fire_Flow'))
 
     def remove_fire_fighting_demand(self, wn):
@@ -351,7 +348,6 @@ class Junction(Node):
         """
         if 'Fire_Flow' in self.demand_timeseries_list.category_list():
             pattern_name = self.demand_timeseries_list.pattern_list('Fire_Flow')[0].name
-            self._pattern_reg.remove_usage(pattern_name, (self.name, 'Junction'))
             self.demand_timeseries_list.remove_category('Fire_Flow')
             wn.remove_pattern(pattern_name)
 
@@ -815,9 +811,6 @@ class Reservoir(Node):
         return self._head_timeseries.pattern_name
     @head_pattern_name.setter
     def head_pattern_name(self, name):
-        self._pattern_reg.remove_usage(self._head_timeseries.pattern_name, (self.name, 'Reservoir'))
-        if name is not None:
-            self._pattern_reg.add_usage(name, (self.name, 'Reservoir'))
         self._head_timeseries.pattern_name = name
 
     @property
@@ -1220,8 +1213,6 @@ class Pump(Link):
         return self._speed_timeseries.pattern_name
     @speed_pattern_name.setter
     def speed_pattern_name(self, name):
-        self._pattern_reg.remove_usage(self._speed_timeseries.pattern_name, (self.name, 'Pump'))
-        self._pattern_reg.add_usage(name, (self.name, 'Pump'))
         self._speed_timeseries.pattern_name = name
 
     @property
@@ -2701,7 +2692,6 @@ class Source(object):
     def __init__(self, model, name, node_name, source_type, strength, pattern=None, species=None):
         self._strength_timeseries = TimeSeries(model._pattern_reg, strength, pattern, name)
         self._pattern_reg = model._pattern_reg
-        self._pattern_reg.add_usage(pattern, (name, 'Source'))
         self._node_reg = model._node_reg
         self._node_reg.add_usage(node_name, (name, 'Source'))
         self._name = name

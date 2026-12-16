@@ -631,13 +631,13 @@ class Registry(MutableMapping):
     
     def __delitem__(self, key):
         try:
-            if self._usage and key in self._usage and len(self._usage[key]) > 0:
-                raise RuntimeError('cannot remove %s %s, still used by %s', 
+            users = self.get_usage(key)
+            if users:
+                raise RuntimeError('cannot remove %s %s, still used by %s' % (
                                    self.__class__.__name__,
                                    key,
-                                   self._usage[key])
-            elif key in self._usage:
-                self._usage.pop(key)
+                                   users))
+            self._usage.pop(key, None)
             return self._data.pop(key)
         except KeyError:
             # Do not raise an exception if there is no key of that name
@@ -700,7 +700,7 @@ class Registry(MutableMapping):
         
         """
         defined = set(self._data.keys())
-        assigned = set(self._usage.keys())
+        assigned = set(key for key, _ in self.usage())
         return assigned.difference(defined)
     
     def unused(self):
@@ -719,7 +719,7 @@ class Registry(MutableMapping):
             
         """
         defined = set(self._data.keys())
-        assigned = set(self._usage.keys())
+        assigned = set(key for key, _ in self.usage())
         return defined.difference(assigned)
 
     def clear_usage(self, key):

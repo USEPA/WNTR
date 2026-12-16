@@ -574,6 +574,51 @@ epanet_unit_id = {
 }
 
 
+class TestPatternUsage(unittest.TestCase):
+    """Patterns can be removed if, and only if, no element uses them (issue #597)"""
+
+    def setUp(self):
+        self.wn = wntr.network.WaterNetworkModel()
+        self.wn.add_pattern("old", [1.0, 0.5])
+        self.wn.add_pattern("new", [0.5, 1.0])
+        self.wn.add_junction("J1", base_demand=0.01, demand_pattern="old")
+
+    def test_clear_demands(self):
+        self.wn.get_node("J1").demand_timeseries_list.clear()
+        self.wn.remove_pattern("old")
+        self.assertEqual(self.wn.pattern_name_list, ["new"])
+
+    def test_remove_junction(self):
+        self.wn.remove_node("J1")
+        self.wn.remove_pattern("old")
+        self.assertEqual(self.wn.pattern_name_list, ["new"])
+
+    def test_change_demand_pattern(self):
+        self.wn.get_node("J1").demand_timeseries_list[0].pattern_name = "new"
+        self.wn.remove_pattern("old")
+        with self.assertRaises(RuntimeError):
+            self.wn.remove_pattern("new")
+        self.assertEqual(self.wn.pattern_name_list, ["new"])
+
+    def test_remove_pump_with_speed_pattern(self):
+        self.wn.add_reservoir("R1")
+        self.wn.add_pump("P1", "R1", "J1", "POWER", 1.0, pattern="new")
+        self.wn.remove_link("P1")
+        self.assertEqual(list(self.wn.pumps()), [])
+        self.wn.remove_pattern("new")
+        self.assertEqual(self.wn.pattern_name_list, ["old"])
+
+    def test_pattern_in_use(self):
+        for name in ["head", "speed", "source"]:
+            self.wn.add_pattern(name, [1.0])
+        self.wn.add_reservoir("R1", head_pattern="head")
+        self.wn.add_pump("P1", "R1", "J1", "POWER", 1.0, pattern="speed")
+        self.wn.add_source("S1", "J1", "CONCEN", 1.0, "source")
+        for name in ["old", "head", "speed", "source"]:
+            with self.subTest(pattern=name), self.assertRaises(RuntimeError):
+                self.wn.remove_pattern(name)
+
+
 class TestCase(unittest.TestCase):
     def test_Net1(self):
         inp_file = join(ex_datadir, "Net1.inp")

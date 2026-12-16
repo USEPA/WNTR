@@ -647,7 +647,6 @@ class WaterNetworkModel(AbstractModel):
             pattern = self.get_pattern(pattern)
         source = Source(self, name, node_name, source_type, quality, pattern)
         self._sources[source.name] = source
-        self._pattern_reg.add_usage(source.strength_timeseries.pattern_name, (source.name, "Source"))
         self._node_reg.add_usage(source.node_name, (source.name, "Source"))
 
     def add_control(self, name, control_object):
@@ -750,7 +749,6 @@ class WaterNetworkModel(AbstractModel):
             and modify it instead."
         )
         source = self._sources[name]
-        self._pattern_reg.remove_usage(source.strength_timeseries.pattern_name, (source.name, "Source"))
         self._node_reg.remove_usage(source.node_name, (source.name, "Source"))
         del self._sources[name]
 
@@ -1592,7 +1590,13 @@ class WaterNetworkModel(AbstractModel):
 
 
 class PatternRegistry(Registry):
-    """A registry for patterns."""
+    """A registry for patterns.
+
+    Unlike the other registries, pattern usage is not stored. Patterns are
+    referenced by TimeSeries objects that can be changed directly by the user
+    (for example, ``junction.demand_timeseries_list``), so usage is looked up
+    from the elements in the model each time it is needed.
+    """
 
     def _finalize_(self, model):
         super()._finalize_(model)
@@ -1620,6 +1624,52 @@ class PatternRegistry(Registry):
             return super(PatternRegistry, self).__getitem__(key)
         except KeyError:
             return None
+
+    def _timeseries(self):
+        """Generator of (TimeSeries, (name, typestr)) for each element that can use a pattern"""
+        for name, junction in self._node_reg.junctions():
+            for demand in junction.demand_timeseries_list:
+                yield demand, (name, "Junction")
+        for name, reservoir in self._node_reg.reservoirs():
+            yield reservoir.head_timeseries, (name, "Reservoir")
+        for name, pump in self._link_reg.pumps():
+            yield pump.speed_timeseries, (name, "Pump")
+        for name, source in self._sources.items():
+            yield source.strength_timeseries, (name, "Source")
+
+    def usage(self):
+        """Generator to get the usage for all patterns referenced in the model
+
+        Demands that follow the model's default pattern are not included.
+
+        Yields
+        ------
+        key : str
+            The name of the pattern
+        value : set of 2-tuples
+            Set of (name, typestr) of the elements using the pattern
+        """
+        usage = OrderedDict()
+        for timeseries, user in self._timeseries():
+            if isinstance(timeseries._pattern, self.DefaultPattern):
+                continue
+            if timeseries.pattern_name:
+                usage.setdefault(timeseries.pattern_name, OrderedSet()).add(user)
+        yield from usage.items()
+
+    def get_usage(self, key):
+        """Get the set of (name, typestr) of the elements using a pattern, or None if unused"""
+        return dict(self.usage()).get(str(key))
+
+    # Override these methods since _usage is not used by PatternRegistry
+    def add_usage(self, key, *args):
+        pass
+
+    def remove_usage(self, key, *args):
+        pass
+
+    def clear_usage(self, key):
+        pass
 
     def add_pattern(self, name, pattern=None):
         """
@@ -1859,7 +1909,6 @@ class SourceRegistry(Registry):
             elif key in self._usage:
                 self._usage.pop(key)
             source = self._data.pop(key)
-            self._pattern_reg.remove_usage(source.strength_timeseries.pattern_name, (source.name, "Source"))
             self._node_reg.remove_usage(source.node_name, (source.name, "Source"))
             return source
         except KeyError:
@@ -1903,12 +1952,6 @@ class NodeRegistry(Registry):
             self._junctions.discard(key)
             self._reservoirs.discard(key)
             self._tanks.discard(key)
-            if isinstance(node, Junction):
-                for pat_name in node.demand_timeseries_list.pattern_list():
-                    if pat_name:
-                        self._curve_reg.remove_usage(pat_name, (node.name, "Junction"))
-            if isinstance(node, Reservoir) and node.head_pattern_name:
-                self._curve_reg.remove_usage(node.head_pattern_name, (node.name, "Reservoir"))
             if isinstance(node, Tank) and node.vol_curve_name:
                 self._curve_reg.remove_usage(node.vol_curve_name, (node.name, "Tank"))
             return node
@@ -2283,8 +2326,6 @@ class LinkRegistry(Registry):
             self._node_reg.remove_usage(link.end_node_name, (link.name, link.link_type))
             if isinstance(link, GPValve):
                 self._curve_reg.remove_usage(link.headloss_curve_name, (link.name, "Valve"))
-            if isinstance(link, Pump):
-                self._curve_reg.remove_usage(link.speed_pattern_name, (link.name, "Pump"))
             if isinstance(link, HeadPump):
                 self._curve_reg.remove_usage(link.pump_curve_name, (link.name, "Pump"))
             for ss in self.__subsets:
