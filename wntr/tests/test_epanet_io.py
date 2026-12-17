@@ -797,6 +797,61 @@ class TestReactionOrders(unittest.TestCase):
         self.assertAlmostEqual(wn2.get_link("p1").bulk_coeff, self.wn.get_link("p1").bulk_coeff, places=15)
         self.assertAlmostEqual(wn2.get_node("t1").bulk_coeff, self.wn.get_node("t1").bulk_coeff, places=12)
 
+            
+class TestWriteDemands(unittest.TestCase):
+    @classmethod
+    def setUpClass(self):
+        import wntr
+
+        self.wntr = wntr
+
+    def _net(self):
+        wn = self.wntr.network.WaterNetworkModel()
+        wn.options.time.duration = 3 * 3600
+        wn.add_reservoir("R1", base_head=50)
+        wn.add_junction("J1", elevation=0)
+        wn.add_junction("J2", elevation=0)
+        wn.add_pipe("P1", "R1", "J1")
+        wn.add_pipe("P2", "J1", "J2")
+        return wn
+
+    def test_pattern_registered_under_different_name(self):
+        from wntr.network.elements import Pattern
+
+        wn = self._net()
+        wn.add_pattern("Commercial", Pattern("Micropolis_4", [1.0, 2.0, 0.5]))
+        wn.get_node("J1").demand_timeseries_list.clear()
+        wn.get_node("J1").add_demand(0.01, "Commercial")
+
+        inp_file = "temp_demand_pattern_name.inp"
+        self.wntr.network.write_inpfile(wn, inp_file)
+        wn2 = self.wntr.network.WaterNetworkModel(inp_file)
+        demand = wn2.get_node("J1").demand_timeseries_list[0]
+        self.assertEqual(demand.pattern_name, "Commercial")
+        self.assertEqual(list(demand.pattern.multipliers), [1.0, 2.0, 0.5])
+
+    def test_single_demand_category(self):
+        wn = self._net()
+        wn.add_pattern("pat", [1.0, 2.0, 0.5])
+        for j in ("J1", "J2"):
+            wn.get_node(j).demand_timeseries_list.clear()
+        wn.get_node("J1").add_demand(0.01, "pat", "High")
+        wn.get_node("J2").add_demand(0.01, "pat", "High")
+        wn.get_node("J2").add_demand(0.02, "pat", "Low")
+
+        inp_file = "temp_demand_category.inp"
+        self.wntr.network.write_inpfile(wn, inp_file)
+        wn2 = self.wntr.network.WaterNetworkModel(inp_file)
+        for j in ("J1", "J2"):
+            demands = wn.get_node(j).demand_timeseries_list
+            demands2 = wn2.get_node(j).demand_timeseries_list
+            self.assertEqual(demands2.category_list(), demands.category_list())
+            self.assertEqual(
+                [d.pattern_name for d in demands2], [d.pattern_name for d in demands]
+            )
+            for d, d2 in zip(demands, demands2):
+                self.assertAlmostEqual(d2.base_value, d.base_value)
+
 
 if __name__ == "__main__":
     unittest.main()

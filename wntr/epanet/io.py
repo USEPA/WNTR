@@ -540,17 +540,10 @@ class InpFile(object):
         for junction_name in nnames:
             junction = wn.nodes[junction_name]
             if junction.demand_timeseries_list:
-                base_demands = junction.demand_timeseries_list.base_demand_list()
-                demand_patterns = junction.demand_timeseries_list.pattern_list()
-                if base_demands:
-                    base_demand = base_demands[0]
-                else:
-                    base_demand = 0.0
-                if demand_patterns:
-                    if demand_patterns[0] == wn.options.hydraulic.pattern:
-                        demand_pattern = None
-                    else:
-                        demand_pattern = demand_patterns[0]
+                first_demand = junction.demand_timeseries_list[0]
+                base_demand = first_demand.base_value
+                if first_demand.pattern_name in wn.pattern_name_list:
+                    demand_pattern = first_demand.pattern_name
                 else:
                     demand_pattern = None
             else:
@@ -1303,7 +1296,9 @@ class InpFile(object):
         # nodes.sort()
         for node in nodes:
             demands = wn.get_node(node).demand_timeseries_list
-            if len(demands) > 1:
+            # [JUNCTIONS] has no category field, so a single demand is also
+            # written here when it has a category
+            if len(demands) > 1 or (len(demands) == 1 and demands[0].category is not None):
                 for ct, demand in enumerate(demands):
                     cat = str(demand.category)
                     #if cat == 'EN2 base':
@@ -3297,7 +3292,11 @@ def _read_control_line(line, wn, flow_units, control_name):
         # Handle conditions
         if len(current) > 3 and current[3].upper() == 'AT':
             # Time-based: LINK element status AT TIME/CLOCKTIME value
+            if len(current) < 5:
+                raise RuntimeError(f"Incomplete AT condition in control: {line}")
             if current[4].upper() == 'TIME':
+                if len(current) < 6:
+                    raise RuntimeError(f"Incomplete AT condition in control: {line}")
                 time_value = current[5]
                 if ':' in time_value:
                     run_at_time = int(_str_time_to_sec(time_value))
@@ -3306,6 +3305,8 @@ def _read_control_line(line, wn, flow_units, control_name):
                 return Control._time_control(wn, run_at_time, 'SIM_TIME', False, action_obj, control_name)
             
             elif current[4].upper() == 'CLOCKTIME':
+                if len(current) < 6:
+                    raise RuntimeError(f"Incomplete AT condition in control: {line}")
                 time_value = current[5]
                 if len(current) > 6 and current[6].upper() in ['AM', 'PM']:
                     run_at_time = int(_clock_time_to_sec(time_value, current[6]))
@@ -3313,10 +3314,12 @@ def _read_control_line(line, wn, flow_units, control_name):
                     run_at_time = int(_str_time_to_sec(time_value))
                 return Control._time_control(wn, run_at_time, 'CLOCK_TIME', True, action_obj, control_name)
             else:
-                raise RuntimeError(f"Unknown operator {operator} in control: {line}")
+                raise RuntimeError(f"Unknown condition {current[4]} in control: {line}")
         
         elif len(current) > 3 and current[3].upper() == 'IF':
             # Conditional: LINK element status IF NODE node_name ABOVE/BELOW value
+            if len(current) < 8:
+                raise RuntimeError(f"Incomplete IF condition in control: {line}")
             node_name = current[5]
             node = wn.get_node(node_name)
             
