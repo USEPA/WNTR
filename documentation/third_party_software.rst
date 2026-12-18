@@ -6,6 +6,8 @@
 
 * Gusnet: https://github.com/angusmcb/gusnet
 
+* HydroWitness: https://github.com/Younus0v/hydrowitness
+
 * InfraRisk: https://github.com/srijithbalakrishnan/dreaminsg-integrated-model
 
 * LeakDB: https://github.com/KIOS-Research/LeakDB
