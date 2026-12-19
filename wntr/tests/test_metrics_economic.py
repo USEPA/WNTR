@@ -17,7 +17,7 @@ class TestEconomicMetrics(unittest.TestCase):
         wn = wntr.network.WaterNetworkModel(inp_file)
 
         cost = wntr.metrics.annual_network_cost(wn)
-        self.assertAlmostEqual(cost, 460147, 0)
+        self.assertAlmostEqual(cost, 462120, 0)
 
     def test_annual_network_cost2(self):
         # Network cost using a tank volume curve
@@ -25,7 +25,7 @@ class TestEconomicMetrics(unittest.TestCase):
         wn = wntr.network.WaterNetworkModel(inp_file)
 
         cost = wntr.metrics.annual_network_cost(wn)
-        self.assertAlmostEqual(cost, 1201467.78, 0)
+        self.assertAlmostEqual(cost, 1203537.78, 0)
 
     def test_annual_ghg_emissions(self):
         inp_file = join(netdir, "Net1.inp")

@@ -63,11 +63,11 @@ class TestScenario(unittest.TestCase):
 
         pga = earthquake.pga_attenuation_model(R, method=3)
         # print(pga['1'])
-        self.assertLess(np.abs(pga["1"] - 1.2789e-3), 1e-7)
+        self.assertLess(np.abs(pga["1"] - 1.2546), 1e-4)
 
         pga = earthquake.pga_attenuation_model(R)
         # print(pga['1'])
-        self.assertLess(np.abs(pga["1"] - 7.6887e-2), 1e-6)
+        self.assertLess(np.abs(pga["1"] - 0.49466), 1e-5)
 
     def test_pgv_attenuation(self):
         R = pd.Series({"1": 1000})

@@ -164,14 +164,14 @@ class MsxSolverOptions(_OptionsBase):
             try:
                 value = float(value)
             except ValueError:
-                raise ValueError("%s must be a number", name)
+                raise ValueError("%s must be a number" % name)
         elif name in ["segments", "peclet"]:
             try:
                 value = int(value)
             except ValueError:
-                raise ValueError("%s must be a number", name)
+                raise ValueError("%s must be an integer" % name)
         elif name not in ["area_units", "rate_units", "solver", "coupling", "compiler"]:
-            raise ValueError("%s is not a valid member of MsxSolverOptions")
+            raise ValueError("%s is not a valid member of MsxSolverOptions" % name)
         self.__dict__[name] = value
 
     def to_dict(self):
