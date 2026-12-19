@@ -243,7 +243,7 @@ class MsxLibrary:
                 continue
             if ext.lower() == ".msx":
                 try:
-                    new = MsxModel(file)
+                    new = MsxModel(os.path.join(folder, file))
                 except Exception as e:
                     logger.exception("Error reading file {}".format(os.path.join(folder, file)))
                     load_errors.append((os.path.join(folder, file), "load-failed", e))

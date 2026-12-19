@@ -370,7 +370,7 @@ class Parameter(VariableBase):
         if pipe:
             return self._vals.pipe_values.get(pipe, self.global_value)
         elif tank:
-            return self._vals.tank_values.get(pipe, self.global_value)
+            return self._vals.tank_values.get(tank, self.global_value)
         return self.global_value
 
     @property

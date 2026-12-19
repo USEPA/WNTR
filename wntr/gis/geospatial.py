@@ -339,6 +339,7 @@ def sample_raster(A, filepath, bands=1):
         values = np.array(
             tuple(raster.sample(xys, bands)), dtype=float # force to float to allow for conversion of nodata to nan
         ).squeeze()
+        values = np.atleast_1d(values)
         
     values[values == raster.nodata] = np.nan
     values = pd.Series(values, index=A.index)

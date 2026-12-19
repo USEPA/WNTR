@@ -237,7 +237,19 @@ class WaterNetworkGIS:
                 assert 'start_node_name' in element.columns
                 assert 'end_node_name' in element.columns
                 df = element.reset_index(names="name")
-                df['vertices'] = df.apply(lambda row: list(row.geometry.coords)[1:-1], axis=1)
+                def _extract_vertices(geom):
+                    if geom.geom_type == 'MultiLineString':
+                        coords = []
+                        for part in geom.geoms:
+                            part_coords = list(part.coords)
+                            if coords and part_coords and coords[-1] == part_coords[0]:
+                                coords.extend(part_coords[1:])
+                            else:
+                                coords.extend(part_coords)
+                        return coords[1:-1]
+                    return list(geom.coords)[1:-1]
+
+                df['vertices'] = df.apply(lambda row: _extract_vertices(row.geometry), axis=1)
                 df.drop(columns=['geometry'], inplace=True)
                 df['link_type'] = link_type
                 wn_dict['links'].extend(df.to_dict('records'))

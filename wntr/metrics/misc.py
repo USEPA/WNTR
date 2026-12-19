@@ -33,6 +33,7 @@ def query(arg1, operation, arg2):
         mask = operation(arg1, arg2)
     except AttributeError:
         logger.error('operation(arg1, arg2) failed')
+        raise
 
     return mask
 
