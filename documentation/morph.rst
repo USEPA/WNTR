@@ -279,8 +279,11 @@ The new pipe can be added to either end of the original pipe.
   The elevation and coordinates of the new junction are based on a linear 
   interpolation between the end points of the original pipe.
     
-* The new pipe has the same diameter, roughness, minor loss, 
-  and base status of the original pipe. 
+* The new pipe has the same diameter, roughness, base status, bulk and
+  wall reaction coefficients, and initial quality as the original pipe.
+  The minor loss coefficient of the original pipe is shared between the
+  two pipes in proportion to their lengths, so the total minor loss is
+  unchanged.
 
 * Check valves are not added to the new
   pipe. Since the new pipe can be connected at either the start
