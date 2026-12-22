@@ -9,6 +9,7 @@ from wntr.epanet.io import _read_control_line
 
 from _test_paths import (
     NETWORKS_FOR_TESTING_DIR as test_datadir,
+    EXAMPLES_NETWORKS_DIR as ex_datadir,
 )
 
 
@@ -136,6 +137,48 @@ class TestPumpSettingControls(unittest.TestCase):
         self.assertEqual(
             results.link["status"].at[7200, "pump1"], wntr.network.LinkStatus.Open
         )
+
+
+class TestPowerPumpReverseFlow(unittest.TestCase):
+    """The power pump equation also has a reverse flow root (negative flow
+    and negative head gain); the WNTRSimulator must not return it."""
+
+    def _net1_with_power_pump(self, power):
+        wn = wntr.network.WaterNetworkModel(join(ex_datadir, "Net1.inp"))
+        wn.options.time.duration = 3 * 3600
+        for control_name in list(wn.control_name_list):
+            wn.remove_control(control_name)
+        # replace head pump 9 (reservoir 9 -> junction 10) with a power pump
+        wn.remove_link("9")
+        wn.add_pump("9", "9", "10", "POWER", power)
+        return wn
+
+    def test_power_pump_flow_is_forward(self):
+        for power in [10e3, 50e3, 100e3]:
+            wn = self._net1_with_power_pump(power)
+            results = wntr.sim.WNTRSimulator(wn).run_sim()
+            flow = results.link["flowrate"]["9"]
+            head = results.node["head"]
+            head_gain = head["10"] - head["9"]
+            self.assertEqual(len(flow), 4)
+            self.assertTrue((flow > 0).all(), (power, flow.tolist()))
+            self.assertTrue((head_gain > 0).all(), (power, head_gain.tolist()))
+            for t in flow.index:
+                self.assertAlmostEqual(
+                    1000.0 * 9.81 * flow[t] * head_gain[t] / power, 1.0, 4
+                )
+
+    def test_power_pump_matches_epanet(self):
+        wn = self._net1_with_power_pump(50e3)
+        results = wntr.sim.WNTRSimulator(wn).run_sim()
+        wn = self._net1_with_power_pump(50e3)
+        results_epanet = wntr.sim.EpanetSimulator(wn).run_sim()
+        for t in results_epanet.link["flowrate"].index:
+            self.assertAlmostEqual(
+                results.link["flowrate"].at[t, "9"],
+                results_epanet.link["flowrate"].at[t, "9"],
+                delta=1e-3 * results_epanet.link["flowrate"].at[t, "9"],
+            )
 
 
 class TestTimeControls(unittest.TestCase):
