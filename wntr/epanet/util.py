@@ -521,7 +521,7 @@ class HydParam(enum.Enum):
         if self.name != str(self.name).lower():
             mmap[str(self.name).lower()] = self
 
-    def _to_si(self, flow_units, data, darcy_weisbach=False):
+    def _to_si(self, flow_units, data, darcy_weisbach=False, emitter_exponent=0.5):
         """Convert from EPANET units groups to SI units.
 
         If converting roughness, specify if the Darcy-Weisbach equation is
@@ -564,9 +564,10 @@ class HydParam(enum.Enum):
             data = data * flow_units.factor
             if self is HydParam.EmitterCoeff:
                 if flow_units.is_traditional:
-                    # flowunit/sqrt(psi) to flowunit/sqrt(m), i.e.,
-                    # flowunit/sqrt(psi) * sqrt(psi/ft / m/ft ) = flowunit/sqrt(m)
-                    data = data * np.sqrt(0.4333 / 0.3048)
+                    # flowunit/psi**n to flowunit/m**n, i.e.,
+                    # flowunit/psi**n * (psi/ft / m/ft)**n = flowunit/m**n,
+                    # where n is the emitter exponent (0.5 by default)
+                    data = data * np.power(0.4333 / 0.3048, emitter_exponent)
         elif self in [HydParam.PipeDiameter]:
             if flow_units.is_traditional:
                 data = data * 0.0254  # in to m
@@ -622,7 +623,7 @@ class HydParam(enum.Enum):
         
         return data
 
-    def _from_si(self, flow_units, data, darcy_weisbach=False):
+    def _from_si(self, flow_units, data, darcy_weisbach=False, emitter_exponent=0.5):
         """Convert from SI units into EPANET specified units.
 
         If converting roughness, specify if the Darcy-Weisbach equation is
@@ -660,10 +661,10 @@ class HydParam(enum.Enum):
             data = data / flow_units.factor
             if self is HydParam.EmitterCoeff:
                 if flow_units.is_traditional:
-                    # flowunit/sqrt(psi) from flowunit/sqrt(m), i.e.,
-                    # flowunit/sqrt(m) * sqrt( m/ft / psi/ft ) = flowunit/sqrt(psi), same as
-                    # flowunit/sqrt(m) / sqrt( psi/ft / m/ft ) = flowunit/sqrt(psi)
-                    data = data / np.sqrt(0.4333 / 0.3048)
+                    # flowunit/psi**n from flowunit/m**n, i.e.,
+                    # flowunit/m**n / (psi/ft / m/ft)**n = flowunit/psi**n,
+                    # where n is the emitter exponent (0.5 by default)
+                    data = data / np.power(0.4333 / 0.3048, emitter_exponent)
         elif self in [HydParam.PipeDiameter]:
             if flow_units.is_traditional:
                 data = data / 0.0254  # in from m
@@ -1223,6 +1224,7 @@ def to_si(
         pressure_units: PressureUnits = None,
         darcy_weisbach: bool = False,
         reaction_order: int = 0,
+        emitter_exponent: float = 0.5,
 ):
     """Convert an EPANET parameter from internal to SI standard units.
 
@@ -1254,6 +1256,8 @@ def to_si(
         For roughness coefficients, is this used in a Darcy-Weisbach formula?
     reaction_order : int, optional
         For reaction coefficients, what is the reaction order?
+    emitter_exponent : float, optional
+        For emitter coefficients, the emitter (pressure) exponent, by default 0.5
 
     Returns
     -------
@@ -1296,7 +1300,7 @@ def to_si(
 
     """
     if isinstance(param, HydParam):
-        return param._to_si(from_units, data, darcy_weisbach)
+        return param._to_si(from_units, data, darcy_weisbach, emitter_exponent)
     elif isinstance(param, QualParam):
         return param._to_si(from_units, data, mass_units, reaction_order)
     else:
@@ -1311,6 +1315,7 @@ def from_si(
         pressure_units: PressureUnits = None,
         darcy_weisbach: bool = False,
         reaction_order: int = 0,
+        emitter_exponent: float = 0.5,
 ):
     """Convert an EPANET parameter from SI standard units back to internal units.
 
@@ -1342,6 +1347,8 @@ def from_si(
         For roughness coefficients, is this used in a Darcy-Weisbach formula?
     reaction_order : int, optional
         For reaction coefficients, what is the reaction order?
+    emitter_exponent : float, optional
+        For emitter coefficients, the emitter (pressure) exponent, by default 0.5
 
     Returns
     -------
@@ -1383,7 +1390,7 @@ def from_si(
 
     """
     if isinstance(param, HydParam):
-        return param._from_si(to_units, data, darcy_weisbach)
+        return param._from_si(to_units, data, darcy_weisbach, emitter_exponent)
     elif isinstance(param, QualParam):
         return param._from_si(to_units, data, mass_units, reaction_order)
     else:
