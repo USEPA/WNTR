@@ -245,6 +245,7 @@ def intersect(A, B, B_value=None, include_background=False, background_value=0):
                                               'n': n,})
     stats['n'] = stats['n'].fillna(0)
     stats['n'] = stats['n'].apply(int)
+    stats['intersections'] = stats['intersections'].astype(object)
     stats.loc[stats['intersections'].isnull(), 'intersections'] = stats.loc[stats['intersections'].isnull(), 'intersections'] .apply(lambda x: [])
     
     if B_value is not None:
@@ -255,6 +256,7 @@ def intersect(A, B, B_value=None, include_background=False, background_value=0):
         stats['mean'] = intersects.groupby('_tmp_index_name')[B_value].mean()
         
         stats = stats.reindex(['intersections', 'values', 'n', 'sum', 'min', 'max', 'mean'], axis=1)
+        stats['values'] = stats['values'].astype(object)
         stats.loc[stats['values'].isnull(), 'values'] = stats.loc[stats['values'].isnull(), 'values'] .apply(lambda x: [])
         
     weighted_mean = False

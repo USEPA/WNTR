@@ -227,6 +227,28 @@ class TestGIS(unittest.TestCase):
     
         assert_frame_equal(stats, expected, check_dtype=False)
         
+    def test_intersect_no_intersections(self):
+        # No feature in A intersects B, with and without B_value
+        polygons = gpd.GeoDataFrame({'value': [10.0]}, geometry=[Polygon([(0, 0), (1, 0), (1, 1), (0, 1)])])
+        points = [Point(5, 5), Point(6, 6)]
+        lines = [LineString([(5, 5), (6, 6)]),
+                 LineString([(7, 7), (8, 8)])]
+
+        for geometry in [points, lines]:
+            A = gpd.GeoDataFrame(geometry=geometry, index=['a', 'b'])
+
+            stats = wntr.gis.intersect(A, polygons)
+            self.assertEqual(stats['intersections'].tolist(), [[], []])
+            self.assertEqual(stats['n'].tolist(), [0, 0])
+
+            stats = wntr.gis.intersect(A, polygons, 'value')
+            self.assertEqual(stats['intersections'].tolist(), [[], []])
+            self.assertEqual(stats['values'].tolist(), [[], []])
+            self.assertEqual(stats['n'].tolist(), [0, 0])
+            self.assertTrue(stats['mean'].isna().all())
+            if 'weighted_mean' in stats.columns:
+                self.assertTrue(stats['weighted_mean'].isna().all())
+
     def test_intersect_polygons_with_lines_zero_length(self):
         
         wn = wntr.morph.break_pipe(self.wn, '22', '22_A', '22_A','22_B', split_at_point=0.5)
