@@ -1,6 +1,6 @@
 # Required
 numpy>=2.2.6 
-scipy
+scipy<2.0
 networkx
 pandas>=2.0
 matplotlib
