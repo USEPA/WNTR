@@ -1408,7 +1408,7 @@ class InpFile(object):
         f.write( '[REACTIONS]\n'.encode(sys_default_enc))
         f.write(';Type           Pipe/Tank               Coefficient\n'.encode(sys_default_enc))
         entry_int = ' {:s} {:s} {:d}\n'
-        entry_float = ' {:s} {:s} {:<10.4f}\n'
+        entry_float = ' {:s} {:s} {:<15.11g}\n'
         for tank_name, tank in wn.nodes(Tank):
             if tank.bulk_coeff is not None:
                 f.write(entry_float.format('TANK',tank_name,

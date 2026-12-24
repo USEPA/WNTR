@@ -784,5 +784,34 @@ class TestWriteDemands(unittest.TestCase):
                 self.assertAlmostEqual(d2.base_value, d.base_value)
 
 
+class TestWriteSmallReactionCoefficients(unittest.TestCase):
+    def test_small_coefficients_survive_round_trip(self):
+        import wntr
+
+        wn = wntr.network.WaterNetworkModel()
+        wn.add_reservoir("R1", base_head=50)
+        wn.add_junction("J1", elevation=0)
+        wn.add_pipe("P1", "R1", "J1")
+        # In INP units these are below 5e-5, so a fixed-point
+        # format with four decimals would write them as 0.
+        wn.get_link("P1").bulk_coeff = -1e-10
+        wn.get_link("P1").wall_coeff = -2e-10
+        wn.options.reaction.bulk_coeff = -3e-10
+        wn.options.reaction.wall_coeff = -4e-10
+
+        inp_file = "temp_small_reaction_coeffs.inp"
+        wntr.network.write_inpfile(wn, inp_file)
+        wn2 = wntr.network.WaterNetworkModel(inp_file)
+
+        for original, written in [
+            (wn.get_link("P1").bulk_coeff, wn2.get_link("P1").bulk_coeff),
+            (wn.get_link("P1").wall_coeff, wn2.get_link("P1").wall_coeff),
+            (wn.options.reaction.bulk_coeff, wn2.options.reaction.bulk_coeff),
+            (wn.options.reaction.wall_coeff, wn2.options.reaction.wall_coeff),
+        ]:
+            self.assertNotEqual(written, 0)
+            self.assertAlmostEqual(written / original, 1.0, places=6)
+
+
 if __name__ == "__main__":
     unittest.main()
