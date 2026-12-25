@@ -784,5 +784,57 @@ class TestWriteDemands(unittest.TestCase):
                 self.assertAlmostEqual(d2.base_value, d.base_value)
 
 
+
+class TestEmitterExponentUnits(unittest.TestCase):
+    """Emitter coefficients with a non-default exponent must survive a change
+    of INP units (Q = C * p**n, so C carries pressure**n units)."""
+
+    @classmethod
+    def setUpClass(self):
+        import wntr
+
+        self.wntr = wntr
+
+    def _write_gpm_file_with_emitter(self, exponent, inp_file):
+        wn = self.wntr.network.WaterNetworkModel(join(ex_datadir, "Net1.inp"))
+        wn.options.time.duration = 0
+        wn.options.hydraulic.emitter_exponent = exponent
+        self.wntr.network.write_inpfile(wn, inp_file, units="GPM")
+        with open(inp_file) as f:
+            text = f.read()
+        # emitter coefficient of 10 gpm/psi**n at junction 22
+        text = text.replace("[EMITTERS]\n", "[EMITTERS]\n 22  10\n", 1)
+        with open(inp_file, "w") as f:
+            f.write(text)
+
+    def test_emitter_coefficient_read_in_si(self):
+        inp_file = "temp_emitter_gpm.inp"
+        self._write_gpm_file_with_emitter(1.0, inp_file)
+        wn = self.wntr.network.WaterNetworkModel(inp_file)
+        gpm = self.wntr.epanet.util.FlowUnits.GPM
+        expected = 10.0 * gpm.factor * (0.4333 / 0.3048) ** 1.0
+        self.assertAlmostEqual(wn.get_node("22").emitter_coefficient, expected, 10)
+
+    def test_emitter_exponent_units_round_trip(self):
+        gpm_file = "temp_emitter_gpm.inp"
+        lps_file = "temp_emitter_lps.inp"
+        self._write_gpm_file_with_emitter(1.0, gpm_file)
+        wn = self.wntr.network.WaterNetworkModel(gpm_file)
+        results = self.wntr.sim.EpanetSimulator(wn).run_sim()
+
+        self.wntr.network.write_inpfile(wn, lps_file, units="LPS")
+        wn2 = self.wntr.network.WaterNetworkModel(lps_file)
+        self.assertAlmostEqual(
+            wn2.get_node("22").emitter_coefficient,
+            wn.get_node("22").emitter_coefficient,
+            10,
+        )
+        results2 = self.wntr.sim.EpanetSimulator(wn2).run_sim()
+        self.assertAlmostEqual(
+            results2.node["demand"].loc[0, "22"],
+            results.node["demand"].loc[0, "22"],
+            5,
+        )
+
 if __name__ == "__main__":
     unittest.main()

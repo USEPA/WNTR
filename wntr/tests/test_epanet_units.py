@@ -133,6 +133,23 @@ class TestEpanetUnits(unittest.TestCase):
                 
             self.execute_check(typestring, flowunit, data, data_expected)
 
+    def test_Emitter_Coeff_exponent(self):
+        # Q = C * p**n, so the pressure part of the conversion must use the
+        # emitter exponent n, not a fixed square root
+        flow_units = wntr.epanet.util.FlowUnits.GPM
+        param = wntr.epanet.util.HydParam.EmitterCoeff
+        psi_per_m = 0.4333 / 0.3048
+        for n in [0.5, 0.75, 1.0, 2.0]:
+            data_si = wntr.epanet.util.to_si(flow_units, 10.0, param, emitter_exponent=n)
+            expected = 10.0 * flow_units.factor * psi_per_m**n
+            self.assertAlmostEqual(data_si, expected, 12)
+            data_us = wntr.epanet.util.from_si(flow_units, data_si, param, emitter_exponent=n)
+            self.assertAlmostEqual(data_us, 10.0, 9)
+        # metric pressure is already in m, so the exponent has no effect
+        lps = wntr.epanet.util.FlowUnits.LPS
+        self.assertAlmostEqual(
+            wntr.epanet.util.to_si(lps, 10.0, param, emitter_exponent=1.0), 0.01, 12)
+
     def test_Pipe_Diameter(self):
         typestring = "PipeDiameter"
         data_expected = 1.0  # m
