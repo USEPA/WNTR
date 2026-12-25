@@ -438,7 +438,7 @@ class MsxFile(object):
                     self.rxn.network_data.initial_quality[spec].global_value = float(concen)
                 elif cmd[0].lower() == "n":
                     self.rxn.network_data.initial_quality[spec].node_values[netid] = float(concen)
-                elif cmd[1].lower() == "l":
+                elif cmd[0].lower() == "l":
                     self.rxn.network_data.initial_quality[spec].link_values[netid] = float(concen)
             except EpanetMsxException:
                 raise
@@ -790,7 +790,7 @@ class MsxFile(object):
                 fout.write("  PIPE     {:<8s} {:<8s} {}\n".format(pipeID, name, value))
                 had_entries = True
             for tankID, value in var.tank_values.items():
-                fout.write("  PIPE     {:<8s} {:<8s} {}\n".format(tankID, name, value))
+                fout.write("  TANK     {:<8s} {:<8s} {}\n".format(tankID, name, value))
                 had_entries = True
             if had_entries:
                 fout.write("\n")
@@ -894,30 +894,29 @@ def MsxBinFile(filename, wn, res = None):
         tuples = list(zip(row1, row2, row3))
         index = pd.MultiIndex.from_tuples(tuples, names=["type", "species", "name"])
 
+        nvals = len(species_list) * (nnodes + nlinks)
         try:
-            data = np.fromfile(fin, dtype=np.dtype(ftype), count=tr * (len(species_list * (nnodes + nlinks))))
-            data = np.reshape(data, (tr, len(species_list * (nnodes + nlinks))))
+            data = np.fromfile(fin, dtype=np.dtype(ftype), count=tr * nvals)
+            data = np.reshape(data, (tr, nvals))
         except Exception as e:
-            print(e)
-            print("oops")
+            raise EpanetMsxException(512, str(e)) from e
 
         postlog = np.fromfile(fin, dtype=np.int32, count=4)
+        if len(postlog) < 4:
+            raise EpanetMsxException(512, "Incomplete postlog in binary results file")
         offset = postlog[0]
         numreport = postlog[1]
         errorcode = postlog[2]
         magicnew = postlog[3]
         if errorcode != 0:
-            print(f"ERROR CODE: {errorcode}")
-            print(offset, numreport)
+            logger.error("MSX binary file reported error code %d (offset=%d, numreport=%d)", errorcode, offset, numreport)
 
-        df_fin = pd.DataFrame(index=index, columns=timerange).transpose()
         if magic1 == magicnew:
             # print("Magic# Match")
             df_fin = pd.DataFrame(data.transpose(), index=index, columns=timerange)
             df_fin = df_fin.transpose()
-
         else:
-            print("Magic#s do not match!")
+            raise EpanetMsxException(512, "Magic numbers do not match in binary results file")
     for species in species_list:
         res.node[species] = df_fin['node'][species]
         res.link[species] = df_fin['link'][species]

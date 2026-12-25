@@ -81,21 +81,22 @@ class Earthquake(object):
         if method == 1:
             # Kawashima et al. (1984)
             PGA = 403.8*np.power(10, 0.265*self.magnitude)*np.power(R+30, -1.218)
+            PGA = PGA/100 # convert cm/s2 to m/s2
+            PGA = PGA/9.81 # convert m/s2 to g
         elif method == 2:
             # Baag et al. (1998)
             PGA = np.exp(0.4 + 1.2*self.magnitude - 0.76*np.log(delta) - 0.0094*delta)
+            PGA = PGA/100 # convert cm/s2 to m/s2
+            PGA = PGA/9.81 # convert m/s2 to g
         elif method == 3:
-            # Lee and Cho (2002)
+            # Lee and Cho (2002) - already in g
             PGA = np.power(10, -1.83 + 0.386*self.magnitude - np.log10(R) - 0.0015*R)
         else:
             # Average of the three methods
-            PGA = ((403.8*np.power(10, 0.265*self.magnitude)*np.power(R+30, -1.218)) + \
-                  np.exp(0.4 + 1.2*self.magnitude - 0.76*np.log(delta) - 0.0094*delta) + \
-                  np.power(10, -1.83 + 0.386*self.magnitude - np.log10(R) - 0.0015*R))/3
-
-        PGA = PGA/100 # convert cm/s2 to m/s2
-
-        PGA = PGA/9.81 # convert m/s2 to g
+            pga1 = (403.8*np.power(10, 0.265*self.magnitude)*np.power(R+30, -1.218))/(100*9.81)
+            pga2 = np.exp(0.4 + 1.2*self.magnitude - 0.76*np.log(delta) - 0.0094*delta)/(100*9.81)
+            pga3 = np.power(10, -1.83 + 0.386*self.magnitude - np.log10(R) - 0.0015*R)
+            PGA = (pga1 + pga2 + pga3)/3
 
         return PGA
 
@@ -205,7 +206,7 @@ class Earthquake(object):
             # Power model
             RR = C*0.00108*np.power(PGV, 1.173)
         else:
-            print("invalid method")
+            raise ValueError(f"invalid method {method}; expected 1 or 2")
 
         RR = RR*(3.28/1000) # convert 1/1000ft to 1/m
 

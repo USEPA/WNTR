@@ -169,14 +169,14 @@ def annual_network_cost(wn, tank_cost=None, pipe_cost=None, prv_cost=None,
         B = coeff[1]
         C = coeff[2]
         Pmax = 9.81*1000*np.exp(np.log(A/(B*(C+1)))/C)*(A - B*(np.exp(np.log(A/(B*(C+1)))/C))**C)
-        Pmax = Pmax / wn.options.energy.global_efficiency
+        Pmax = Pmax / (wn.options.energy.global_efficiency / 100.0)
         idx = np.argmin([np.abs(pump_cost.index - Pmax)])
         #print(link_name, Pmax, pump_cost.iloc[idx])
         network_cost = network_cost + pump_cost.iloc[idx]
 
     for link_name, link in wn.power_pumps():
         Pmax = link.power
-        Pmax = Pmax / wn.options.energy.global_efficiency
+        Pmax = Pmax / (wn.options.energy.global_efficiency / 100.0)
         idx = np.argmin([np.abs(pump_cost.index - Pmax)])
         #print(link_name, Pmax, pump_cost.iloc[idx])
         network_cost = network_cost + pump_cost.iloc[idx]

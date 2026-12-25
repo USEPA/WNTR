@@ -524,7 +524,7 @@ class DemandPatternLibrary(object):
         return series
     
     def add_combined_pattern(self, name, patterns_to_combine, combine='Overlap', weights=None, 
-                             durations=[86400], pattern_timestep=3600, start_clocktime=0,
+                             durations=None, pattern_timestep=3600, start_clocktime=0,
                              wrap=True, normalize=False):
         """
         Combine patterns (overlap or sequential) to create a new pattern
@@ -568,6 +568,8 @@ class DemandPatternLibrary(object):
         assert len(patterns_to_combine) == len(weights)
         combine = _check_str(combine, "combine")
         assert combine in ['Overlap', 'Sequential']
+        if durations is None:
+            durations = [86400]
         assert isinstance(durations, list)
         if combine == 'Overlap':
             assert len(durations) == 1
@@ -595,20 +597,19 @@ class DemandPatternLibrary(object):
     
             index = np.arange(t, t+duration, pattern_timestep)
             values = []
-            for i in index:
-                values.append(pattern.at(i-start_clocktime))
+            for idx in index:
+                values.append(pattern.at(idx-start_clocktime))
     
-            series[n+str(i)] = pd.Series(index=index, data=values*weight)
+            series[n+str(i)] = pd.Series(index=index, data=np.array(values, dtype=float) * weight)
             
             if combine == 'Sequential':
                 t = t + duration
         
-        df = pd.DataFrame(index=index, data=series)
-        
         if combine == 'Sequential':
             series = pd.concat(series)
-            series.droplevel(0)
+            series = series.droplevel(0)
         else:
+            df = pd.DataFrame(index=index, data=series)
             series = df.sum(axis=1)
     
         if normalize:

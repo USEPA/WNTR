@@ -218,7 +218,7 @@
             {
                 "species_name": "NH2CL",
                 "expression_type": "rate",
-                "expression": "a1 - a2 - a3 + a4 - a5 + a6 - a9 - a10"
+                "expression": "a1 - a2 - a3 + a4 - 2*a5 + 2*a6 - a9 - a10"
             },
             {
                 "species_name": "NHCL2",
@@ -263,7 +263,7 @@
             {
                 "species_name": "HCO3",
                 "expression_type": "equil",
-                "expression": "ALK - HC03 - 2*CO3 - OH + H"
+                "expression": "ALK - HCO3 - 2*CO3 - OH + H"
             },
             {
                 "species_name": "OH",
