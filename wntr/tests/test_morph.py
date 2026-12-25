@@ -195,6 +195,47 @@ class TestMorph(unittest.TestCase):
         self.assertEqual(pipe.minor_loss, pipeB.minor_loss)
         self.assertEqual(pipe.initial_status, pipeB.initial_status)
 
+    def test_split_break_pipe_keeps_hydraulics_and_quality(self):
+        # Splitting or breaking a pipe must not change its total minor loss
+        # or drop its water quality properties
+        inp_file = join(netdir, "Net1.inp")
+        for func, args in [
+            (wntr.morph.split_pipe, ("10", "10__B", "J10")),
+            (wntr.morph.break_pipe, ("10", "10__B", "J10a", "J10b")),
+        ]:
+            for add_pipe_at_end in [True, False]:
+                wn = wntr.network.WaterNetworkModel(inp_file)
+                pipe = wn.get_link("10")
+                pipe.minor_loss = 20.0
+                pipe.bulk_coeff = -5e-6
+                pipe.wall_coeff = -1e-6
+                pipe.initial_quality = 0.5
+                wn2 = func(wn, *args, add_pipe_at_end=add_pipe_at_end,
+                           split_at_point=0.25)
+                pipeA = wn2.get_link("10")
+                pipeB = wn2.get_link("10__B")
+                self.assertAlmostEqual(pipeA.minor_loss + pipeB.minor_loss, 20.0)
+                self.assertAlmostEqual(pipeA.length + pipeB.length, pipe.length)
+                for p in (pipeA, pipeB):
+                    self.assertEqual(p.bulk_coeff, -5e-6)
+                    self.assertEqual(p.wall_coeff, -1e-6)
+                    self.assertEqual(p.initial_quality, 0.5)
+
+    def test_split_pipe_headloss_unchanged(self):
+        inp_file = join(netdir, "Net1.inp")
+        wn = wntr.network.WaterNetworkModel(inp_file)
+        wn.options.time.duration = 0
+        wn.get_link("10").minor_loss = 20.0
+        wn2 = wntr.morph.split_pipe(wn, "10", "10__B", "J10")
+
+        results = wntr.sim.WNTRSimulator(wn).run_sim()
+        results2 = wntr.sim.WNTRSimulator(wn2).run_sim()
+
+        head = results.node["head"].loc[0]
+        head2 = results2.node["head"].loc[0]
+        for node_name in wn.node_name_list:
+            self.assertAlmostEqual(head[node_name], head2[node_name], 4)
+
     def test_split_break_pipe_vertices(self):
 
         inp_file = join(datadir, "io.inp")

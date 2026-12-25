@@ -27,8 +27,11 @@ def split_pipe(wn, pipe_name_to_split, new_pipe_name, new_junction_name,
       The elevation and coordinates of the new junction are based on a linear 
       interpolation between the end points of the original pipe.
     
-    * The new pipe has the same diameter, roughness, minor loss, 
-      and base status of the original pipe. 
+    * The new pipe has the same diameter, roughness, base status, bulk and
+      wall reaction coefficients, and initial quality as the original pipe.
+      The minor loss coefficient of the original pipe is shared between the
+      two pipes in proportion to their lengths, so the total minor loss is
+      unchanged.
 
     * Check valves are not added to the new
       pipe. Since the new pipe can be connected at either the start
@@ -90,8 +93,11 @@ def break_pipe(wn, pipe_name_to_split, new_pipe_name, new_junction_name_old_pipe
       The elevation and coordinates of the new junction are based on a linear 
       interpolation between the end points of the original pipe.
     
-    * The new pipe has the same diameter, roughness, minor loss, 
-      and base status of the original pipe. 
+    * The new pipe has the same diameter, roughness, base status, bulk and
+      wall reaction coefficients, and initial quality as the original pipe.
+      The minor loss coefficient of the original pipe is shared between the
+      two pipes in proportion to their lengths, so the total minor loss is
+      unchanged.
 
     * Check valves are not added to the new
       pipe. Since the new pipe can be connected at either the start
@@ -245,13 +251,19 @@ def _split_or_break_pipe(wn, pipe_name_to_split, new_pipe_name,
         j0 = new_junction_names[0]
         j1 = new_junction_names[0]
 
+    # The minor loss coefficient applies to the whole pipe. Share it between
+    # the two pipes by length so the total minor loss does not change.
+    original_minor_loss = pipe.minor_loss
+
     if add_pipe_at_end:
         pipe.end_node = wn2.get_node(j0)
         # add new pipe and change original length
         wn2.add_pipe(new_pipe_name, j1, end_node.name,
                      original_length * (1 - split_at_point), pipe.diameter,
-                     pipe.roughness, pipe.minor_loss, pipe.status, pipe.check_valve)
+                     pipe.roughness, original_minor_loss * (1 - split_at_point),
+                     pipe.status, pipe.check_valve)
         pipe.length = original_length * split_at_point
+        pipe.minor_loss = original_minor_loss * split_at_point
         pipe.vertices = first_vertices
         new_pipe = wn2.get_link(new_pipe_name)
         new_pipe.vertices = last_vertices
@@ -260,11 +272,18 @@ def _split_or_break_pipe(wn, pipe_name_to_split, new_pipe_name,
         # add new pipe and change original length
         wn2.add_pipe(new_pipe_name, start_node.name, j1,
                      original_length * split_at_point, pipe.diameter,
-                     pipe.roughness, pipe.minor_loss, pipe.status, pipe.check_valve)
+                     pipe.roughness, original_minor_loss * split_at_point,
+                     pipe.status, pipe.check_valve)
         pipe.length = original_length * (1 - split_at_point)
+        pipe.minor_loss = original_minor_loss * (1 - split_at_point)
         pipe.vertices = last_vertices
         new_pipe = wn2.get_link(new_pipe_name)
         new_pipe.vertices = first_vertices
+
+    # Water quality properties of the pipe apply to both pipes
+    new_pipe.bulk_coeff = pipe.bulk_coeff
+    new_pipe.wall_coeff = pipe.wall_coeff
+    new_pipe.initial_quality = pipe.initial_quality
 
     if pipe.check_valve:
         logger.warn('You are splitting a pipe with a check valve. The new \
