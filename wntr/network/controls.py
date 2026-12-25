@@ -1220,10 +1220,19 @@ class _ClosePowerPumpCondition(ControlCondition):
         dh = self._end_node.head - self._start_node.head
         if dh > self.Hmax + self.Htol:
             return True
+        # The power pump equation, power = g * rho * flow * head gain, is
+        # also satisfied by a negative flow with a negative head gain. That
+        # solution is not physical (a pump cannot run backwards), so close
+        # the pump. The next solve with the pump closed gives a positive head
+        # gain across it, from which the reopened pump finds the forward
+        # flow solution.
+        flow = self._pump.flow
+        if flow is not None and flow < -self.Qtol:
+            return True
         return False
 
     def __str__(self):
-        s = '{0} head - {1} head > {2:.4f}'.format(self._end_node.name, self._start_node.name, self.Hmax + self.Htol)
+        s = '{0} head - {1} head > {2:.4f} or flow < {3:.4g}'.format(self._end_node.name, self._start_node.name, self.Hmax + self.Htol, -self.Qtol)
         return s
 
 
