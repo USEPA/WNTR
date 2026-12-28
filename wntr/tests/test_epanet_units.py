@@ -67,6 +67,18 @@ class TestEpanetUnits(unittest.TestCase):
         np.testing.assert_allclose(concentrations["GPM"], concentrations["LPS"],
                                    rtol=1e-5, atol=1e-10)
 
+    def test_quality_dict(self):
+        # A dict of quality values converts like a dict of hydraulic values:
+        # 4.6 mg/L = 0.0046 kg/m3 and 1.0 mg/L = 0.001 kg/m3
+        util = wntr.epanet.util
+        param = util.QualParam.Quality
+        si = util.to_si(util.FlowUnits.GPM, {"n1": 4.6, "n2": 1.0}, param)
+        self.assertEqual(list(si), ["n1", "n2"])
+        np.testing.assert_allclose([si["n1"], si["n2"]], [0.0046, 0.001])
+        back = util.from_si(util.FlowUnits.GPM, si, param)
+        self.assertEqual(list(back), ["n1", "n2"])
+        np.testing.assert_allclose([back["n1"], back["n2"]], [4.6, 1.0])
+
     def test_Concentration(self):
         typestring = "Concentration"
         data_expected = 1  # kg/m3

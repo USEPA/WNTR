@@ -332,7 +332,7 @@ class QualParam(enum.Enum):
         if isinstance(data, dict):
             original_data_type = 'dict'
             data_keys = data.keys()
-            data = np.array(data.values())
+            data = np.array(list(data.values()))
         elif isinstance(data, list):
             original_data_type = 'list'
             data = np.array(data)
@@ -405,7 +405,7 @@ class QualParam(enum.Enum):
         if isinstance(data, dict):
             original_data_type = 'dict'
             data_keys = data.keys()
-            data = np.array(data.values())
+            data = np.array(list(data.values()))
         elif isinstance(data, list):
             original_data_type = 'list'
             data = np.array(data)
